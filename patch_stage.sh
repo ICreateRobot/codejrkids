@@ -1,0 +1,1 @@
+sed -i 's/const updateScale = () => {/const updateScale = () => {\n      if (!container) return;\n      const rect = container.getBoundingClientRect();\n      console.log("updateScale rect:", rect.width, rect.height);/g' src/components/Stage.tsx

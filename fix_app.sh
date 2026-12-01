@@ -1,0 +1,1 @@
+sed -i 's/<div className="flex-1 w-full relative overflow-hidden flex items-center justify-center p-2 sm:p-6 pb-8">/<div className="flex-1 w-full relative overflow-hidden p-2 sm:p-6 pb-8 flex flex-col">/g' src/App.tsx

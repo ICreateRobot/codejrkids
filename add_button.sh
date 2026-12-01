@@ -1,0 +1,1 @@
+sed -i '1320i\          <button \n            onClick={() => setIsPresentationMode(true)}\n            className="hover:scale-110 transition-transform"\n            title="Full Screen"\n          >\n            <img src={getAssetUrl("/UI/fullOff2.svg")} alt="Full Screen" className="w-[60px] h-[60px] object-contain" />\n          </button>' src/App.tsx
