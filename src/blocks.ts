@@ -47,6 +47,7 @@ export type BlockType =
   | 'SHOW'
   | 'POP'
   | 'PLAY_RECORDED'
+  | 'PLAY_ANIMAL'
   | 'WAIT'
   | 'STOP'
   | 'SET_SPEED'
@@ -57,6 +58,10 @@ export type BlockType =
   | 'MOTOR_SPEED'
   | 'MOTOR_M1'
   | 'MOTOR_M2'
+  | 'MOTOR_FORWARD'
+  | 'MOTOR_BACKWARD'
+  | 'MOTOR_LEFT'
+  | 'MOTOR_RIGHT'
   | 'MOTOR_STOP'
   | 'LED_COLOR';
 
@@ -78,8 +83,8 @@ export const BLOCK_DEFS: Record<BlockType, BlockDef> = {
   SEND_MESSAGE: { type: 'SEND_MESSAGE', category: 'EVENTS', color: 'bg-[#ffc600]', textColor: 'text-[#ffc600]', icon: '/icons/LetterSend_Orange.svg' },
   TILT_BACK: { type: 'TILT_BACK', category: 'EVENTS', color: 'bg-[#ffc600]', textColor: 'text-[#ffc600]', icon: '/icons/tilt-b.svg' },
   DIS_SENSOR: { type: 'DIS_SENSOR', category: 'EVENTS', color: 'bg-[#ffc600]', textColor: 'text-[#ffc600]', icon: '/icons/light-n.svg' },
-  START_VOICE: { type: 'START_VOICE', category: 'EVENTS', color: 'bg-[#ffc600]', textColor: 'text-[#ffc600]', icon: '' },
-  START_BUTTON: { type: 'START_BUTTON', category: 'EVENTS', color: 'bg-[#ffc600]', textColor: 'text-[#ffc600]', icon: '' },
+  START_VOICE: { type: 'START_VOICE', category: 'SOUND', color: 'bg-[#4cc14d]', textColor: 'text-[#4cc14d]', icon: '/icons/voice-jump.svg' },
+  START_BUTTON: { type: 'START_BUTTON', category: 'EVENTS', color: 'bg-[#ffc600]', textColor: 'text-[#ffc600]', icon: '/icons/button-1.svg' },
 
   // MOTION (Blue)
   MOVE_RIGHT: { type: 'MOVE_RIGHT', category: 'MOTION', color: 'bg-[#3373cc]', textColor: 'text-[#3373cc]', icon: '/icons/Foward.svg' },
@@ -102,6 +107,7 @@ export const BLOCK_DEFS: Record<BlockType, BlockDef> = {
   // SOUND (Green)
   POP: { type: 'POP', category: 'SOUND', color: 'bg-[#4cc14d]', textColor: 'text-[#4cc14d]', icon: '/icons/Speaker.svg' },
   PLAY_RECORDED: { type: 'PLAY_RECORDED', category: 'SOUND', color: 'bg-[#4cc14d]', textColor: 'text-[#4cc14d]', icon: '/icons/Microphone.svg' },
+  PLAY_ANIMAL: { type: 'PLAY_ANIMAL', category: 'SOUND', color: 'bg-[#4cc14d]', textColor: 'text-[#4cc14d]', icon: '/icons/animal-dog.svg' },
 
   // CONTROL (Orange)
   WAIT: { type: 'WAIT', category: 'CONTROL', color: 'bg-[#ff9900]', textColor: 'text-[#ff9900]', icon: '/icons/Wait.svg' },
@@ -116,10 +122,14 @@ export const BLOCK_DEFS: Record<BlockType, BlockDef> = {
 
   // MOTOR / ROBOT HARDWARE (Teal)
   MOTOR_SPEED: { type: 'MOTOR_SPEED', category: 'MOTOR', color: 'bg-[#0ca678]', textColor: 'text-[#0ca678]', icon: '/icons/motor-speed.svg' },
-  MOTOR_M1: { type: 'MOTOR_M1', category: 'MOTOR', color: 'bg-[#0ca678]', textColor: 'text-[#0ca678]', icon: '/icons/motor-speed.svg' },
-  MOTOR_M2: { type: 'MOTOR_M2', category: 'MOTOR', color: 'bg-[#0ca678]', textColor: 'text-[#0ca678]', icon: '/icons/motor-speed.svg' },
-  MOTOR_STOP: { type: 'MOTOR_STOP', category: 'MOTOR', color: 'bg-[#0ca678]', textColor: 'text-[#0ca678]', icon: '' },
-  LED_COLOR: { type: 'LED_COLOR', category: 'MOTOR', color: 'bg-[#0ca678]', textColor: 'text-[#0ca678]', icon: '' },
+  MOTOR_M1: { type: 'MOTOR_M1', category: 'MOTOR', color: 'bg-[#0ca678]', textColor: 'text-[#0ca678]', icon: '/icons/motor-m1-fwd.svg' },
+  MOTOR_M2: { type: 'MOTOR_M2', category: 'MOTOR', color: 'bg-[#0ca678]', textColor: 'text-[#0ca678]', icon: '/icons/motor-m2-fwd.svg' },
+  MOTOR_FORWARD: { type: 'MOTOR_FORWARD', category: 'MOTOR', color: 'bg-[#0ca678]', textColor: 'text-[#0ca678]', icon: '/icons/motor-forward.svg' },
+  MOTOR_BACKWARD: { type: 'MOTOR_BACKWARD', category: 'MOTOR', color: 'bg-[#0ca678]', textColor: 'text-[#0ca678]', icon: '/icons/motor-backward.svg' },
+  MOTOR_LEFT: { type: 'MOTOR_LEFT', category: 'MOTOR', color: 'bg-[#0ca678]', textColor: 'text-[#0ca678]', icon: '/icons/motor-left.svg' },
+  MOTOR_RIGHT: { type: 'MOTOR_RIGHT', category: 'MOTOR', color: 'bg-[#0ca678]', textColor: 'text-[#0ca678]', icon: '/icons/motor-right.svg' },
+  MOTOR_STOP: { type: 'MOTOR_STOP', category: 'MOTOR', color: 'bg-[#0ca678]', textColor: 'text-[#0ca678]', icon: '/icons/motor-stop.svg' },
+  LED_COLOR: { type: 'LED_COLOR', category: 'LOOKS', color: 'bg-[#9966ff]', textColor: 'text-[#9966ff]', icon: '' },
 };
 
 export interface BlockInstance {

@@ -35,6 +35,7 @@ const BLOCK_ENGLISH_NAMES: Record<BlockType, string> = {
   SHOW: 'Show',
   POP: 'Pop Sound',
   PLAY_RECORDED: 'Play Recording',
+  PLAY_ANIMAL: 'Animal Sound',
   WAIT: 'Wait',
   STOP: 'Stop',
   SET_SPEED: 'Set Speed',
@@ -46,9 +47,13 @@ const BLOCK_ENGLISH_NAMES: Record<BlockType, string> = {
   DIS_SENSOR: 'Photoelectric Sensor (0x01)',
   START_VOICE: 'Voice Command (0x04)',
   START_BUTTON: 'Physical Button (K1/K2)',
-  MOTOR_SPEED: 'Dual Motors (M1 & M2)',
-  MOTOR_M1: 'Motor 1 (M1)',
-  MOTOR_M2: 'Motor 2 (M2)',
+  MOTOR_SPEED: 'Motor Speed',
+  MOTOR_M1: 'Motor 1',
+  MOTOR_M2: 'Motor 2',
+  MOTOR_FORWARD: 'Move Forward',
+  MOTOR_BACKWARD: 'Move Backward',
+  MOTOR_LEFT: 'Turn Left',
+  MOTOR_RIGHT: 'Turn Right',
   MOTOR_STOP: 'Stop Motors',
   LED_COLOR: 'Button LED Color'
 };
@@ -124,7 +129,7 @@ export function Palette({ onDragStart, onRecordClick, onDeleteRecording, recordi
       bgColor: 'bg-[#fff4cc]', 
       activeIcon: '/icons/categories/StartOn.svg', 
       inactiveIcon: '/icons/categories/StartOff.svg', 
-      blocks: ['START_FLAG', 'START_TOUCH', 'START_BUMP', 'START_GET_MESSAGE', 'SEND_MESSAGE', 'TILT_BACK', 'DIS_SENSOR', 'START_VOICE', 'START_BUTTON'] 
+      blocks: ['START_FLAG', 'START_TOUCH', 'START_BUMP', 'START_GET_MESSAGE', 'SEND_MESSAGE', 'TILT_BACK', 'DIS_SENSOR', 'START_BUTTON'] 
     },
     { 
       name: 'MOTION', 
@@ -138,14 +143,14 @@ export function Palette({ onDragStart, onRecordClick, onDeleteRecording, recordi
       bgColor: 'bg-[#f0e6ff]', 
       activeIcon: '/icons/categories/LooksOn.svg', 
       inactiveIcon: '/icons/categories/LooksOff.svg', 
-      blocks: ['SAY', 'GROW', 'SHRINK', 'RESET_SIZE', 'HIDE', 'SHOW'] 
+      blocks: ['SAY', 'GROW', 'SHRINK', 'RESET_SIZE', 'HIDE', 'SHOW', 'LED_COLOR'] 
     },
     { 
       name: 'SOUND', 
       bgColor: 'bg-[#e6f7ec]', 
       activeIcon: '/icons/categories/SoundOn.svg', 
       inactiveIcon: '/icons/categories/SoundOff.svg', 
-      blocks: ['POP', 'PLAY_RECORDED'] 
+      blocks: ['POP', 'PLAY_RECORDED', 'PLAY_ANIMAL', 'START_VOICE'] 
     },
     { 
       name: 'CONTROL', 
@@ -159,7 +164,7 @@ export function Palette({ onDragStart, onRecordClick, onDeleteRecording, recordi
       bgColor: 'bg-[#e6fcf5]', 
       activeIcon: '/icons/categories/RobotOn.svg', 
       inactiveIcon: '/icons/categories/RobotOff.svg', 
-      blocks: ['MOTOR_SPEED', 'MOTOR_M1', 'MOTOR_M2', 'MOTOR_STOP', 'LED_COLOR'] 
+      blocks: ['MOTOR_SPEED', 'MOTOR_M1', 'MOTOR_M2', 'MOTOR_FORWARD', 'MOTOR_BACKWARD', 'MOTOR_LEFT', 'MOTOR_RIGHT', 'MOTOR_STOP'] 
     },
     { 
       name: 'END', 

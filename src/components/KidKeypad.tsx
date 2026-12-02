@@ -2,12 +2,12 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Delete, Check, Rocket, Sparkles, Activity, Zap, Bell,
-  Wand2, ChevronsUp, Megaphone, Disc, Smile, Flame, Mic,
-  ArrowUp, ArrowDown, RotateCcw, RotateCw, OctagonX
+  Wand2, ChevronsUp, Megaphone, Disc, Smile, Flame,
+  ArrowUp, ArrowDown, OctagonX
 } from 'lucide-react';
 import { getAssetUrl } from '../utils/assets';
 import { SceneThumbnail } from './SceneThumbnail';
-import { SOUND_EFFECTS, playSoundEffect } from '../utils/soundEffects';
+import { SOUND_EFFECTS, playSoundEffect, ANIMAL_SOUNDS } from '../utils/soundEffects';
 import { cn } from '../lib/utils';
 import {
   TILT_OPTIONS,
@@ -15,13 +15,10 @@ import {
   VOICE_COMMANDS,
   BUTTON_OPTIONS,
   LED_COLORS,
-  MotorDirection,
-  parseSingleMotorParam,
-  encodeSingleMotorParam,
-  parseDualMotorParam,
-  encodeDualMotorParam,
+  MotorAction,
+  clampSignedSpeed,
+  parseMotorAction,
 } from '../lib/icqbotProtocol';
-import { PhysicalButtonIcon, VoiceCommandIcon } from './IcqbotIcons';
 
 export type KeypadMode =
   | 'number'
@@ -31,12 +28,13 @@ export type KeypadMode =
   | 'message_color'
   | 'scene'
   | 'sound_effect'
+  | 'animal_sound'
   | 'TILT'
   | 'PHOTO'
   | 'voice_cmd'
   | 'hw_button'
   | 'motor_single'
-  | 'motor_dual'
+  | 'motor_preset_speed'
   | 'led_color';
 
 interface KidKeypadProps {
@@ -69,19 +67,21 @@ function getKeypadDimensions(mode: KeypadMode): { width: number; height: number 
     case 'message_color': return { width: 280, height: 200 };
     case 'scene': return { width: 320, height: 240 };
     case 'sound_effect': return { width: 300, height: 160 };
-    case 'TILT': return { width: 215, height: 160 };
-    case 'PHOTO': return { width: 245, height: 160 };
-    case 'voice_cmd': return { width: 230, height: 185 };
-    case 'hw_button': return { width: 230, height: 100 };
-    case 'motor_single': return { width: 215, height: 175 };
-    case 'motor_dual': return { width: 250, height: 230 };
-    case 'led_color': return { width: 185, height: 185 };
+    case 'animal_sound': return { width: 224, height: 224 };
+    case 'TILT': return { width: 210, height: 140 };
+    case 'PHOTO': return { width: 240, height: 132 };
+    case 'voice_cmd': return { width: 260, height: 196 };
+    case 'hw_button': return { width: 244, height: 84 };
+    case 'motor_single': return { width: 232, height: 92 };
+    case 'motor_preset_speed': return { width: 176, height: 248 };
+    case 'led_color': return { width: 180, height: 162 };
     default: return { width: 210, height: 240 };
   }
 }
 
 export function KidKeypad({ isOpen, mode, title, initialValue, anchorRect, onClose, onConfirm, characters, activeCharacterId, scenes = [] }: KidKeypadProps) {
   const [value, setValue] = useState(initialValue);
+  const [hasTypedSpeedDigits, setHasTypedSpeedDigits] = useState(false);
   const [coords, setCoords] = useState({ top: 0, left: 0, arrowLeft: 0, placement: 'bottom', isReady: false });
   const [hoveredSound, setHoveredSound] = useState<{ id: string; name: string; x: number; y: number } | null>(null);
 
@@ -90,6 +90,9 @@ export function KidKeypad({ isOpen, mode, title, initialValue, anchorRect, onClo
     if (isOpen) {
       if (mode === 'number' || mode === 'text') {
         setValue('');
+      } else if (mode === 'motor_preset_speed') {
+        setValue(initialValue || '180');
+        setHasTypedSpeedDigits(false);
       } else {
         setValue(initialValue);
       }
@@ -196,8 +199,10 @@ export function KidKeypad({ isOpen, mode, title, initialValue, anchorRect, onClo
     'bg-orange-400 hover:bg-orange-500 text-white border-orange-500/20 shadow-sm',
   ];
 
-  const isHardwareMotorMode = mode === 'motor_single' || mode === 'motor_dual' || mode === 'led_color';
-  const isYellowSensorMode = mode === 'character' || mode === 'message_color' || mode === 'scene' || mode === 'TILT' || mode === 'PHOTO' || mode === 'voice_cmd' || mode === 'hw_button';
+  const isHardwareMotorMode = mode === 'motor_single' || mode === 'motor_preset_speed';
+  const isLooksMode = mode === 'led_color';
+  const isGreenSoundMode = mode === 'sound_effect' || mode === 'animal_sound' || mode === 'voice_cmd';
+  const isYellowSensorMode = mode === 'character' || mode === 'message_color' || mode === 'scene' || mode === 'TILT' || mode === 'PHOTO' || mode === 'hw_button';
   const dims = getKeypadDimensions(mode);
 
   return (
@@ -225,13 +230,15 @@ export function KidKeypad({ isOpen, mode, title, initialValue, anchorRect, onClo
             className={`pointer-events-auto shadow-2xl z-50 overflow-hidden select-none ${
               mode === 'speed'
                 ? "bg-[#ff9900] border-2 border-[#e68a00] p-2 rounded-2xl flex gap-1.5"
-                : mode === 'sound_effect'
+                : isGreenSoundMode
                   ? "bg-[#f0fdf4] rounded-[24px] border-[4px] border-[#4cc14d] p-3 flex flex-col gap-2 shadow-[0_10px_25px_-5px_rgba(0,0,0,0.15),0_8px_16px_-6px_rgba(0,0,0,0.15)]"
-                  : isHardwareMotorMode
-                    ? "bg-[#e6fcf5] rounded-[24px] border-[4px] border-[#0ca678] p-3 flex flex-col gap-2 shadow-[0_10px_25px_-5px_rgba(0,0,0,0.15),0_8px_16px_-6px_rgba(0,0,0,0.15)]"
-                    : isYellowSensorMode
-                      ? "bg-[#eef2f6] rounded-[24px] border-[4px] border-[#ffc600] p-3 flex flex-col gap-2 shadow-[0_10px_25px_-5px_rgba(0,0,0,0.15),0_8px_16px_-6px_rgba(0,0,0,0.15)]"
-                      : "bg-white rounded-2xl border-2 border-slate-200/90 p-2.5 flex flex-col gap-2"
+                  : isLooksMode
+                    ? "bg-[#f5f0ff] rounded-[24px] border-[4px] border-[#9966ff] p-3 flex flex-col gap-2 shadow-[0_10px_25px_-5px_rgba(0,0,0,0.15),0_8px_16px_-6px_rgba(0,0,0,0.15)]"
+                    : isHardwareMotorMode
+                      ? "bg-[#e6fcf5] rounded-[24px] border-[4px] border-[#0ca678] p-3 flex flex-col gap-2 shadow-[0_10px_25px_-5px_rgba(0,0,0,0.15),0_8px_16px_-6px_rgba(0,0,0,0.15)]"
+                      : isYellowSensorMode
+                        ? "bg-[#eef2f6] rounded-[24px] border-[4px] border-[#ffc600] p-3 flex flex-col gap-2 shadow-[0_10px_25px_-5px_rgba(0,0,0,0.15),0_8px_16px_-6px_rgba(0,0,0,0.15)]"
+                        : "bg-white rounded-2xl border-2 border-slate-200/90 p-2.5 flex flex-col gap-2"
             }`}
           >
             {/* Triangular bubble arrow pointing at the center of the bubble */}
@@ -240,26 +247,30 @@ export function KidKeypad({ isOpen, mode, title, initialValue, anchorRect, onClo
                 className={`absolute -top-2 w-0 h-0 border-l-[7px] border-l-transparent border-r-[7px] border-r-transparent border-b-[8px] ${
                   mode === 'speed' 
                     ? 'border-b-[#e68a00]' 
-                    : mode === 'sound_effect'
+                    : isGreenSoundMode
                       ? 'border-b-[#4cc14d]'
-                      : isHardwareMotorMode
-                        ? 'border-b-[#0ca678]'
-                        : isYellowSensorMode
-                          ? 'border-b-[#ffc600]'
-                          : 'border-b-slate-200'
+                      : isLooksMode
+                        ? 'border-b-[#9966ff]'
+                        : isHardwareMotorMode
+                          ? 'border-b-[#0ca678]'
+                          : isYellowSensorMode
+                            ? 'border-b-[#ffc600]'
+                            : 'border-b-slate-200'
                 }`} 
                 style={{ left: coords.arrowLeft - 7 }}
               >
                 <div className={`absolute top-[1.5px] -left-[6px] w-0 h-0 border-l-[6px] border-l-transparent border-r-[6px] border-r-transparent border-b-[7px] ${
                   mode === 'speed' 
                     ? 'border-b-[#ff9900]' 
-                    : mode === 'sound_effect'
+                    : isGreenSoundMode
                       ? 'border-b-[#f0fdf4]'
-                      : isHardwareMotorMode
-                        ? 'border-b-[#e6fcf5]'
-                        : isYellowSensorMode
-                          ? 'border-b-[#eef2f6]'
-                          : 'border-b-white'
+                      : isLooksMode
+                        ? 'border-b-[#f5f0ff]'
+                        : isHardwareMotorMode
+                          ? 'border-b-[#e6fcf5]'
+                          : isYellowSensorMode
+                            ? 'border-b-[#eef2f6]'
+                            : 'border-b-white'
                 }`} />
               </div>
             )}
@@ -268,26 +279,30 @@ export function KidKeypad({ isOpen, mode, title, initialValue, anchorRect, onClo
                 className={`absolute -bottom-2 w-0 h-0 border-l-[7px] border-l-transparent border-r-[7px] border-r-transparent border-t-[8px] ${
                   mode === 'speed' 
                     ? 'border-t-[#e68a00]' 
-                    : mode === 'sound_effect'
+                    : isGreenSoundMode
                       ? 'border-t-[#4cc14d]'
-                      : isHardwareMotorMode
-                        ? 'border-t-[#0ca678]'
-                        : isYellowSensorMode
-                          ? 'border-t-[#ffc600]'
-                          : 'border-t-slate-200'
+                      : isLooksMode
+                        ? 'border-t-[#9966ff]'
+                        : isHardwareMotorMode
+                          ? 'border-t-[#0ca678]'
+                          : isYellowSensorMode
+                            ? 'border-t-[#ffc600]'
+                            : 'border-t-slate-200'
                 }`} 
                 style={{ left: coords.arrowLeft - 7 }}
               >
                 <div className={`absolute bottom-[1.5px] -left-[6px] w-0 h-0 border-l-[6px] border-l-transparent border-r-[6px] border-r-transparent border-t-[7px] ${
                   mode === 'speed' 
                     ? 'border-t-[#ff9900]' 
-                    : mode === 'sound_effect'
+                    : isGreenSoundMode
                       ? 'border-t-[#f0fdf4]'
-                      : isHardwareMotorMode
-                        ? 'border-t-[#e6fcf5]'
-                        : isYellowSensorMode
-                          ? 'border-t-[#eef2f6]'
-                          : 'border-t-white'
+                      : isLooksMode
+                        ? 'border-t-[#f5f0ff]'
+                        : isHardwareMotorMode
+                          ? 'border-t-[#e6fcf5]'
+                          : isYellowSensorMode
+                            ? 'border-t-[#eef2f6]'
+                            : 'border-t-white'
                 }`} />
               </div>
             )}
@@ -360,6 +375,37 @@ export function KidKeypad({ isOpen, mode, title, initialValue, anchorRect, onClo
                     <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-2 h-2 bg-slate-900 border-r border-b border-slate-700 rotate-45" />
                   </div>
                 )}
+              </div>
+            ) : mode === 'animal_sound' ? (
+              <div className="grid grid-cols-3 gap-2 w-full">
+                {ANIMAL_SOUNDS.map((animal) => {
+                  const isSelected = (value || 'dog') === animal.id;
+                  return (
+                    <motion.button
+                      key={animal.id}
+                      type="button"
+                      whileHover={{ scale: 1.07 }}
+                      whileTap={{ scale: 0.94 }}
+                      onClick={() => {
+                        setValue(animal.id);
+                        onConfirm(animal.id);
+                        onClose();
+                      }}
+                      className={cn(
+                        "flex items-center justify-center p-1 h-[60px] rounded-xl border-2 transition-all cursor-pointer",
+                        isSelected
+                          ? "bg-emerald-100 border-[#4cc14d] shadow-md ring-2 ring-[#4cc14d]/30 scale-105"
+                          : "bg-white hover:bg-emerald-50 border-slate-200"
+                      )}
+                    >
+                      <img
+                        src={getAssetUrl(animal.icon)}
+                        alt={animal.name}
+                        className="w-[52px] h-[45px] object-contain pointer-events-none select-none"
+                      />
+                    </motion.button>
+                  );
+                })}
               </div>
             ) : mode === 'character' ? (
               <div className="flex flex-col gap-1 w-full min-w-[200px]">
@@ -526,395 +572,338 @@ export function KidKeypad({ isOpen, mode, title, initialValue, anchorRect, onClo
                 })}
               </div>
             ) : mode === 'TILT' ? (
-              <div className="flex flex-col gap-1.5 w-full">
-                <div className="text-[11px] font-bold text-amber-800 px-0.5 leading-none">
-                  倾斜
-                </div>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {TILT_OPTIONS.map((option) => {
-                    const isSelected = value === option.id;
-                    return (
-                      <motion.button
-                        key={option.id}
-                        type="button"
-                        title={option.shortLabel}
-                        whileHover={{ scale: 1.06 }}
-                        whileTap={{ scale: 0.94 }}
-                        onClick={() => {
-                          setValue(option.id);
-                          onConfirm(option.id);
-                          onClose();
-                        }}
-                        className={cn(
-                          "flex items-center justify-center p-1.5 rounded-xl border-2 transition-all cursor-pointer h-14",
-                          isSelected
-                            ? "bg-white border-[#ff9900] shadow-md ring-2 ring-[#ff9900]/25"
-                            : "bg-white hover:bg-orange-50 border-slate-200"
-                        )}
-                      >
-                        <img
-                          src={getAssetUrl(option.icon)}
-                          alt={option.shortLabel}
-                          className="w-11 h-11 object-contain pointer-events-none select-none"
-                        />
-                      </motion.button>
-                    );
-                  })}
-                </div>
+              <div className="grid grid-cols-3 gap-1.5 w-full">
+                {TILT_OPTIONS.map((option) => {
+                  const isSelected = value === option.id;
+                  return (
+                    <motion.button
+                      key={option.id}
+                      type="button"
+                      title={option.shortLabel}
+                      whileHover={{ scale: 1.06 }}
+                      whileTap={{ scale: 0.94 }}
+                      onClick={() => {
+                        setValue(option.id);
+                        onConfirm(option.id);
+                        onClose();
+                      }}
+                      className={cn(
+                        "flex items-center justify-center p-1.5 rounded-xl border-2 transition-all cursor-pointer h-14",
+                        isSelected
+                          ? "bg-white border-[#ff9900] shadow-md ring-2 ring-[#ff9900]/25"
+                          : "bg-white hover:bg-orange-50 border-slate-200"
+                      )}
+                    >
+                      <img
+                        src={getAssetUrl(option.icon)}
+                        alt={option.shortLabel}
+                        className="w-11 h-11 object-contain pointer-events-none select-none"
+                      />
+                    </motion.button>
+                  );
+                })}
               </div>
             ) : mode === 'PHOTO' ? (
-              <div className="flex flex-col gap-1.5 w-full">
-                <div className="text-[11px] font-bold text-amber-800 px-0.5 leading-none">
-                  光电
-                </div>
-                <div className="grid grid-cols-4 gap-1.5">
-                  {PHOTO_OPTIONS.map((option) => {
-                    const isSelected = (value || 'near') === option.id;
-                    return (
-                      <motion.button
-                        key={option.id}
-                        type="button"
-                        title={option.shortLabel}
-                        whileHover={{ scale: 1.06 }}
-                        whileTap={{ scale: 0.94 }}
-                        onClick={() => {
-                          setValue(option.id);
-                          onConfirm(option.id);
-                          onClose();
-                        }}
-                        className={cn(
-                          "flex items-center justify-center p-1 rounded-xl border-2 transition-all cursor-pointer h-13",
-                          isSelected
-                            ? "bg-white border-[#ff9900] shadow-md ring-2 ring-[#ff9900]/25"
-                            : "bg-white hover:bg-orange-50 border-slate-200"
-                        )}
-                      >
-                        <img
-                          src={getAssetUrl(option.icon)}
-                          alt={option.shortLabel}
-                          className="w-10 h-10 object-contain pointer-events-none select-none"
-                        />
-                      </motion.button>
-                    );
-                  })}
-                </div>
+              <div className="grid grid-cols-4 gap-1.5 w-full">
+                {PHOTO_OPTIONS.map((option) => {
+                  const isSelected = (value || 'near') === option.id;
+                  return (
+                    <motion.button
+                      key={option.id}
+                      type="button"
+                      title={option.shortLabel}
+                      whileHover={{ scale: 1.06 }}
+                      whileTap={{ scale: 0.94 }}
+                      onClick={() => {
+                        setValue(option.id);
+                        onConfirm(option.id);
+                        onClose();
+                      }}
+                      className={cn(
+                        "flex items-center justify-center p-1 rounded-xl border-2 transition-all cursor-pointer h-13",
+                        isSelected
+                          ? "bg-white border-[#ff9900] shadow-md ring-2 ring-[#ff9900]/25"
+                          : "bg-white hover:bg-orange-50 border-slate-200"
+                      )}
+                    >
+                      <img
+                        src={getAssetUrl(option.icon)}
+                        alt={option.shortLabel}
+                        className="w-10 h-10 object-contain pointer-events-none select-none"
+                      />
+                    </motion.button>
+                  );
+                })}
               </div>
             ) : mode === 'voice_cmd' ? (
-              <div className="flex flex-col gap-1.5 w-full">
-                <div className="flex items-center gap-1 text-[11px] font-bold text-amber-800 px-0.5 leading-none">
-                  <Mic className="w-3 h-3" />
-                  <span>语音</span>
-                </div>
-                <div className="grid grid-cols-4 gap-1.5">
-                  {VOICE_COMMANDS.map((cmd) => {
-                    const isSelected = (value || '0x24').toLowerCase() === cmd.hex.toLowerCase();
-                    return (
-                      <motion.button
-                        key={cmd.hex}
-                        type="button"
-                        title={cmd.shortLabel}
-                        whileHover={{ scale: 1.06 }}
-                        whileTap={{ scale: 0.94 }}
-                        onClick={() => {
-                          setValue(cmd.hex);
-                          onConfirm(cmd.hex);
-                          onClose();
-                        }}
-                        className={cn(
-                          "flex items-center justify-center h-11 rounded-xl border-2 transition-all cursor-pointer",
-                          isSelected
-                            ? "bg-amber-400 text-white border-amber-600 shadow-md"
-                            : "bg-white hover:bg-amber-50 text-slate-700 border-slate-200"
-                        )}
-                      >
-                        <VoiceCommandIcon hex={cmd.hex} className="w-5 h-5" />
-                      </motion.button>
-                    );
-                  })}
-                </div>
+              <div className="grid grid-cols-4 gap-1.5 w-full">
+                {VOICE_COMMANDS.map((cmd) => {
+                  const isSelected = (value || '0x24').toLowerCase() === cmd.hex.toLowerCase();
+                  return (
+                    <motion.button
+                      key={cmd.hex}
+                      type="button"
+                      title={cmd.shortLabel}
+                      whileHover={{ scale: 1.06 }}
+                      whileTap={{ scale: 0.94 }}
+                      onClick={() => {
+                        setValue(cmd.hex);
+                        onConfirm(cmd.hex);
+                        onClose();
+                      }}
+                      className={cn(
+                        "flex items-center justify-center p-0.5 h-[52px] rounded-xl border-2 transition-all cursor-pointer",
+                        isSelected
+                          ? "bg-emerald-100 border-[#4cc14d] shadow-md ring-2 ring-[#4cc14d]/30 scale-105"
+                          : "bg-white hover:bg-emerald-50 border-slate-200"
+                      )}
+                    >
+                      <img
+                        src={getAssetUrl(cmd.icon)}
+                        alt={cmd.shortLabel}
+                        className="w-[50px] h-[44px] object-contain pointer-events-none select-none"
+                      />
+                    </motion.button>
+                  );
+                })}
               </div>
             ) : mode === 'hw_button' ? (
-              <div className="flex flex-col gap-1.5 w-full">
-                <div className="text-[11px] font-bold text-amber-800 px-0.5 leading-none">
-                  按键
-                </div>
-                <div className="grid grid-cols-4 gap-1.5">
-                  {BUTTON_OPTIONS.map((opt) => {
-                    const isSelected = (value || '1:0') === opt.id;
-                    return (
-                      <motion.button
-                        key={opt.id}
-                        type="button"
-                        title={opt.shortLabel}
-                        whileHover={{ scale: 1.06 }}
-                        whileTap={{ scale: 0.94 }}
-                        onClick={() => {
-                          setValue(opt.id);
-                          onConfirm(opt.id);
-                          onClose();
-                        }}
+              <div className="grid grid-cols-4 gap-1.5 w-full">
+                {BUTTON_OPTIONS.map((opt) => {
+                  const isSelected = (value || '1:0') === opt.id;
+                  const iconPath = opt.buttonIndex === 2 ? '/icons/button-2.svg' : '/icons/button-1.svg';
+                  return (
+                    <motion.button
+                      key={opt.id}
+                      type="button"
+                      title={opt.shortLabel}
+                      whileHover={{ scale: 1.06 }}
+                      whileTap={{ scale: 0.94 }}
+                      onClick={() => {
+                        setValue(opt.id);
+                        onConfirm(opt.id);
+                        onClose();
+                      }}
+                      className={cn(
+                        "relative flex items-center justify-center p-1 h-14 rounded-xl border-2 transition-all cursor-pointer",
+                        isSelected
+                          ? "bg-amber-100 border-[#ff9900] shadow-md ring-2 ring-[#ff9900]/25"
+                          : "bg-white hover:bg-amber-50 border-slate-200"
+                      )}
+                    >
+                      <img
+                        src={getAssetUrl(iconPath)}
+                        alt={opt.shortLabel}
                         className={cn(
-                          "flex items-center justify-center p-1 h-12 rounded-xl border-2 transition-all cursor-pointer",
-                          isSelected
-                            ? "bg-amber-100 border-[#ff9900] shadow-md ring-2 ring-[#ff9900]/25"
-                            : "bg-white hover:bg-amber-50 border-slate-200"
+                          "w-12 h-11 object-contain pointer-events-none select-none",
+                          opt.state === 1 && "opacity-75"
                         )}
-                      >
-                        <PhysicalButtonIcon
-                          buttonIndex={opt.buttonIndex}
-                          pressed={opt.state === 0}
-                          className="w-9 h-9"
-                        />
-                      </motion.button>
-                    );
-                  })}
-                </div>
+                      />
+                      {opt.state === 1 && (
+                        <span className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-amber-500 border border-white flex items-center justify-center shadow-xs">
+                          <ArrowUp className="w-2.5 h-2.5 text-white stroke-[3]" />
+                        </span>
+                      )}
+                    </motion.button>
+                  );
+                })}
               </div>
             ) : mode === 'motor_single' ? (
               (() => {
-                const parsed = parseSingleMotorParam(value);
-                const updateMotor = (dir: MotorDirection, speed: number) => {
-                  setValue(encodeSingleMotorParam(dir, speed));
-                };
+                const motorIdx: 1 | 2 = title === '2' ? 2 : 1;
+                const currentAction = parseMotorAction(value);
+                const actions: MotorAction[] = ['fwd', 'rev', 'stop'];
                 return (
-                  <div className="flex flex-col gap-2 w-full">
-                    <div className="flex items-center justify-between px-0.5">
-                      <span className="text-[11px] font-bold text-emerald-900 leading-none">
-                        {title || '电机'}
-                      </span>
-                      <span className="font-mono font-black text-emerald-700 text-xs leading-none">
-                        {parsed.speed}
-                      </span>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => updateMotor(1, parsed.speed)}
-                        className={cn(
-                          "py-1.5 rounded-xl border-2 transition-all cursor-pointer flex items-center justify-center",
-                          parsed.dir === 1
-                            ? "bg-emerald-500 text-white border-emerald-700 shadow"
-                            : "bg-white text-slate-600 border-slate-200 hover:bg-emerald-50"
-                        )}
-                      >
-                        <RotateCw className="w-4 h-4 stroke-[2.5]" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => updateMotor(2, parsed.speed)}
-                        className={cn(
-                          "py-1.5 rounded-xl border-2 transition-all cursor-pointer flex items-center justify-center",
-                          parsed.dir === 2
-                            ? "bg-emerald-500 text-white border-emerald-700 shadow"
-                            : "bg-white text-slate-600 border-slate-200 hover:bg-emerald-50"
-                        )}
-                      >
-                        <RotateCcw className="w-4 h-4 stroke-[2.5]" />
-                      </button>
-                    </div>
-
-                    <div className="bg-white rounded-xl p-2 border border-emerald-200 flex flex-col gap-1.5">
-                      <input
-                        type="range"
-                        min={0}
-                        max={255}
-                        value={parsed.speed}
-                        onChange={(e) => updateMotor(parsed.dir, parseInt(e.target.value, 10))}
-                        className="w-full accent-emerald-500 cursor-pointer"
-                      />
-                      <div className="flex gap-1">
-                        {[0, 100, 180, 255].map((preset) => (
-                          <button
-                            key={preset}
-                            type="button"
-                            onClick={() => updateMotor(parsed.dir, preset)}
-                            className={cn(
-                              "flex-1 py-0.5 rounded-md text-[10px] font-black border cursor-pointer",
-                              parsed.speed === preset
-                                ? "bg-emerald-500 text-white border-emerald-600"
-                                : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-emerald-50"
-                            )}
-                          >
-                            {preset}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onConfirm(encodeSingleMotorParam(parsed.dir, parsed.speed));
-                        onClose();
-                      }}
-                      className="w-full py-1.5 bg-emerald-500 hover:bg-emerald-600 text-white rounded-xl flex items-center justify-center shadow cursor-pointer"
-                    >
-                      <Check className="w-4 h-4 stroke-[3]" />
-                    </button>
+                  <div className="grid grid-cols-3 gap-2 w-full">
+                    {actions.map((act) => {
+                      const isSelected = currentAction === act;
+                      return (
+                        <motion.button
+                          key={act}
+                          type="button"
+                          whileHover={{ scale: 1.06 }}
+                          whileTap={{ scale: 0.94 }}
+                          onClick={() => {
+                            setValue(act);
+                            onConfirm(act);
+                            onClose();
+                          }}
+                          className={cn(
+                            "flex items-center justify-center p-1 h-[60px] rounded-xl border-2 transition-all cursor-pointer",
+                            isSelected
+                              ? "bg-white border-[#0ca678] shadow-md ring-2 ring-[#0ca678]/30 scale-105"
+                              : "bg-white hover:bg-emerald-50 border-slate-200"
+                          )}
+                        >
+                          <img
+                            src={getAssetUrl(`/icons/motor-m${motorIdx}-${act}.svg`)}
+                            alt={`M${motorIdx} ${act}`}
+                            className="w-[54px] h-[47px] object-contain pointer-events-none select-none drop-shadow-xs"
+                          />
+                        </motion.button>
+                      );
+                    })}
                   </div>
                 );
               })()
-            ) : mode === 'motor_dual' ? (
+            ) : mode === 'motor_preset_speed' ? (
               (() => {
-                const parsed = parseDualMotorParam(value);
-                const updateDual = (m1Dir: MotorDirection, m1Speed: number, m2Dir: MotorDirection, m2Speed: number) => {
-                  setValue(encodeDualMotorParam(m1Dir, m1Speed, m2Dir, m2Speed));
+                const isNeg = value.startsWith('-');
+                const absDigits = value.replace('-', '');
+                const numericPreview = value === '' || value === '-' ? 0 : clampSignedSpeed(parseInt(value, 10));
+
+                const toggleSign = () => {
+                  if (isNeg) {
+                    setValue(absDigits);
+                  } else {
+                    setValue(absDigits ? `-${absDigits}` : '-');
+                  }
                 };
+
+                const pressDigit = (d: string) => {
+                  if (!hasTypedSpeedDigits) {
+                    setHasTypedSpeedDigits(true);
+                    setValue(isNeg ? `-${d}` : d);
+                    return;
+                  }
+                  if (absDigits === '0') {
+                    setValue(isNeg ? `-${d}` : d);
+                    return;
+                  }
+                  if (absDigits.length < 3) {
+                    setValue(`${isNeg ? '-' : ''}${absDigits}${d}`);
+                  }
+                };
+
+                const pressBackspace = () => {
+                  if (!hasTypedSpeedDigits) {
+                    setHasTypedSpeedDigits(true);
+                    setValue(isNeg ? '-' : '');
+                    return;
+                  }
+                  if (value.length > 0) {
+                    setValue(value.slice(0, -1));
+                  }
+                };
+
+                const confirmSpeed = () => {
+                  const parsed = parseInt(value, 10);
+                  const clamped = Number.isNaN(parsed) ? 0 : clampSignedSpeed(parsed);
+                  onConfirm(String(clamped));
+                  onClose();
+                };
+
                 return (
-                  <div className="flex flex-col gap-1.5 w-full">
-                    <div className="text-[11px] font-bold text-emerald-900 px-0.5 leading-none">
-                      双电机
+                  <div className="flex flex-col gap-2 w-full">
+                    <div className="bg-white border border-emerald-200 rounded-xl px-2.5 py-1.5 flex items-center justify-between min-h-[40px] shadow-inner">
+                      <button
+                        type="button"
+                        onClick={toggleSign}
+                        className={cn(
+                          "px-2 py-1 rounded-lg font-black text-sm border transition-colors cursor-pointer",
+                          isNeg
+                            ? "bg-orange-500 text-white border-orange-600"
+                            : "bg-emerald-100 text-emerald-800 border-emerald-300 hover:bg-emerald-200"
+                        )}
+                      >
+                        +/-
+                      </button>
+
+                      <div className="flex items-center gap-1.5">
+                        {numericPreview > 0 ? (
+                          <ArrowUp className="w-4 h-4 text-emerald-600 stroke-[3]" />
+                        ) : numericPreview < 0 ? (
+                          <ArrowDown className="w-4 h-4 text-orange-500 stroke-[3]" />
+                        ) : (
+                          <OctagonX className="w-4 h-4 text-rose-500 stroke-[2.5]" />
+                        )}
+                        <span className="text-xl font-extrabold font-mono text-slate-800 tracking-wide tabular-nums">
+                          {value === '' ? '0' : value}
+                        </span>
+                      </div>
                     </div>
 
-                    {/* 图标化快捷预设 */}
-                    <div className="grid grid-cols-5 gap-1">
-                      {[
-                        { key: 'fwd', icon: <ArrowUp className="w-4 h-4 stroke-[2.5]" />, d1: 1 as MotorDirection, s1: 180, d2: 1 as MotorDirection, s2: 180 },
-                        { key: 'bwd', icon: <ArrowDown className="w-4 h-4 stroke-[2.5]" />, d1: 2 as MotorDirection, s1: 180, d2: 2 as MotorDirection, s2: 180 },
-                        { key: 'left', icon: <RotateCcw className="w-4 h-4 stroke-[2.5]" />, d1: 2 as MotorDirection, s1: 150, d2: 1 as MotorDirection, s2: 150 },
-                        { key: 'right', icon: <RotateCw className="w-4 h-4 stroke-[2.5]" />, d1: 1 as MotorDirection, s1: 150, d2: 2 as MotorDirection, s2: 150 },
-                        { key: 'stop', icon: <OctagonX className="w-4 h-4 stroke-[2.5] text-rose-500" />, d1: 1 as MotorDirection, s1: 0, d2: 1 as MotorDirection, s2: 0 },
-                      ].map((p) => (
-                        <button
-                          key={p.key}
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((num, i) => (
+                        <motion.button
+                          key={num}
                           type="button"
-                          onClick={() => updateDual(p.d1, p.s1, p.d2, p.s2)}
-                          className="py-1.5 rounded-lg bg-white hover:bg-emerald-100 text-emerald-800 border border-emerald-200 flex items-center justify-center cursor-pointer shadow-xs"
+                          whileHover={{ scale: 1.05 }}
+                          whileTap={{ scale: 0.95 }}
+                          onClick={() => pressDigit(String(num))}
+                          className={`h-8 rounded-lg font-extrabold text-base flex items-center justify-center border-b-2 active:border-b-0 cursor-pointer ${keyColors[i]}`}
                         >
-                          {p.icon}
-                        </button>
+                          {num}
+                        </motion.button>
                       ))}
-                    </div>
 
-                    {/* M1 */}
-                    <div className="bg-white rounded-xl px-2 py-1.5 border border-emerald-200 flex flex-col gap-1">
-                      <div className="flex items-center justify-between text-[11px]">
-                        <span className="font-black text-emerald-800">M1</span>
-                        <div className="flex items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => updateDual(1, parsed.m1Speed, parsed.m2Dir, parsed.m2Speed)}
-                            className={cn(
-                              "p-1 rounded cursor-pointer",
-                              parsed.m1Dir === 1 ? "bg-emerald-500 text-white" : "bg-slate-100 text-slate-600"
-                            )}
-                          >
-                            <RotateCw className="w-3 h-3 stroke-[2.6]" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => updateDual(2, parsed.m1Speed, parsed.m2Dir, parsed.m2Speed)}
-                            className={cn(
-                              "p-1 rounded cursor-pointer",
-                              parsed.m1Dir === 2 ? "bg-emerald-500 text-white" : "bg-slate-100 text-slate-600"
-                            )}
-                          >
-                            <RotateCcw className="w-3 h-3 stroke-[2.6]" />
-                          </button>
-                          <span className="font-mono font-black text-emerald-700 w-7 text-right">{parsed.m1Speed}</span>
-                        </div>
-                      </div>
-                      <input
-                        type="range"
-                        min={0}
-                        max={255}
-                        value={parsed.m1Speed}
-                        onChange={(e) => updateDual(parsed.m1Dir, parseInt(e.target.value, 10), parsed.m2Dir, parsed.m2Speed)}
-                        className="w-full accent-emerald-500 cursor-pointer"
-                      />
-                    </div>
+                      <motion.button
+                        type="button"
+                        whileHover={{ scale: 1.05 }}
+                        whileTap={{ scale: 0.95 }}
+                        onClick={pressBackspace}
+                        className="h-8 rounded-lg bg-rose-400 hover:bg-rose-500 text-white border-b-2 border-rose-500/20 flex items-center justify-center active:border-b-0 cursor-pointer"
+                      >
+                        <Delete className="w-4 h-4" />
+                      </motion.button>
 
-                    {/* M2 */}
-                    <div className="bg-white rounded-xl px-2 py-1.5 border border-emerald-200 flex flex-col gap-1">
-                      <div className="flex items-center justify-between text-[11px]">
-                        <span className="font-black text-emerald-800">M2</span>
-                        <div className="flex items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => updateDual(parsed.m1Dir, parsed.m1Speed, 1, parsed.m2Speed)}
-                            className={cn(
-                              "p-1 rounded cursor-pointer",
-                              parsed.m2Dir === 1 ? "bg-emerald-500 text-white" : "bg-slate-100 text-slate-600"
-                            )}
-                          >
-                            <RotateCw className="w-3 h-3 stroke-[2.6]" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => updateDual(parsed.m1Dir, parsed.m1Speed, 2, parsed.m2Speed)}
-                            className={cn(
-                              "p-1 rounded cursor-pointer",
-                              parsed.m2Dir === 2 ? "bg-emerald-500 text-white" : "bg-slate-100 text-slate-600"
-                            )}
-                          >
-                            <RotateCcw className="w-3 h-3 stroke-[2.6]" />
-                          </button>
-                          <span className="font-mono font-black text-emerald-700 w-7 text-right">{parsed.m2Speed}</span>
-                        </div>
-                      </div>
-                      <input
-                        type="range"
-                        min={0}
-                        max={255}
-                        value={parsed.m2Speed}
-                        onChange={(e) => updateDual(parsed.m1Dir, parsed.m1Speed, parsed.m2Dir, parseInt(e.target.value, 10))}
-                        className="w-full accent-emerald-500 cursor-pointer"
-                      />
-                    </div>
+                      <motion.button
+                        type="button"
+                        whileHover={{ scale: 1.05 }}
+                        whileTap={{ scale: 0.95 }}
+                        onClick={() => pressDigit('0')}
+                        className="h-8 rounded-lg bg-amber-400 hover:bg-amber-500 text-white border-b-2 border-amber-500/20 flex items-center justify-center active:border-b-0 font-extrabold text-base cursor-pointer"
+                      >
+                        0
+                      </motion.button>
 
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onConfirm(encodeDualMotorParam(parsed.m1Dir, parsed.m1Speed, parsed.m2Dir, parsed.m2Speed));
-                        onClose();
-                      }}
-                      className="w-full py-1.5 bg-emerald-500 hover:bg-emerald-600 text-white rounded-xl flex items-center justify-center shadow cursor-pointer"
-                    >
-                      <Check className="w-4 h-4 stroke-[3]" />
-                    </button>
+                      <motion.button
+                        type="button"
+                        whileHover={{ scale: 1.05 }}
+                        whileTap={{ scale: 0.95 }}
+                        onClick={confirmSpeed}
+                        className="h-8 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white border-b-2 border-emerald-600/20 flex items-center justify-center active:border-b-0 cursor-pointer"
+                      >
+                        <Check className="w-5 h-5 stroke-[3]" />
+                      </motion.button>
+                    </div>
                   </div>
                 );
               })()
             ) : mode === 'led_color' ? (
-              <div className="flex flex-col gap-1.5 w-full">
-                <div className="text-[11px] font-bold text-emerald-900 px-0.5 leading-none">
-                  灯光
-                </div>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {LED_COLORS.map((c) => {
-                    const isSelected = String(c.code) === (value || '2');
-                    return (
-                      <motion.button
-                        key={c.code}
-                        type="button"
-                        title={c.name}
-                        whileHover={{ scale: 1.08 }}
-                        whileTap={{ scale: 0.94 }}
-                        onClick={() => {
-                          setValue(String(c.code));
-                          onConfirm(String(c.code));
-                          onClose();
-                        }}
-                        className={cn(
-                          "flex items-center justify-center h-11 rounded-xl border-2 transition-all cursor-pointer bg-white",
-                          isSelected
-                            ? "border-emerald-600 shadow-md ring-2 ring-emerald-400/40 scale-105"
-                            : "hover:bg-emerald-50 border-slate-200"
-                        )}
+              <div className="grid grid-cols-3 gap-1.5 w-full">
+                {LED_COLORS.map((c) => {
+                  const isSelected = String(c.code) === (value || '2');
+                  return (
+                    <motion.button
+                      key={c.code}
+                      type="button"
+                      title={c.name}
+                      whileHover={{ scale: 1.08 }}
+                      whileTap={{ scale: 0.94 }}
+                      onClick={() => {
+                        setValue(String(c.code));
+                        onConfirm(String(c.code));
+                        onClose();
+                      }}
+                      className={cn(
+                        "flex items-center justify-center h-11 rounded-xl border-2 transition-all cursor-pointer bg-white",
+                        isSelected
+                          ? "border-[#9966ff] shadow-md ring-2 ring-purple-400/40 scale-105"
+                          : "hover:bg-purple-50 border-slate-200"
+                      )}
+                    >
+                      <div
+                        className="w-7 h-7 rounded-full border-2 border-slate-300 shadow-inner relative flex items-center justify-center"
+                        style={{ backgroundColor: c.swatch }}
                       >
-                        <div
-                          className="w-7 h-7 rounded-full border-2 border-slate-300 shadow-inner relative flex items-center justify-center"
-                          style={{ backgroundColor: c.swatch }}
-                        >
-                          {c.code === 0x00 && (
-                            <span className="w-5 h-0.5 bg-rose-400 rotate-45 block rounded-full" />
-                          )}
-                        </div>
-                      </motion.button>
-                    );
-                  })}
-                </div>
+                        {c.code === 0x00 && (
+                          <span className="w-5 h-0.5 bg-rose-400 rotate-45 block rounded-full" />
+                        )}
+                      </div>
+                    </motion.button>
+                  );
+                })}
               </div>
             ) : (
               <>

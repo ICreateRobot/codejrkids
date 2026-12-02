@@ -840,18 +840,24 @@ export class Esp32BleBridge {
         const addrType = Number(obj.addr_type ?? 0);
         const name = String(obj.name ?? '');
         const rssi = Number(obj.rssi ?? -99);
-        const uuidsStr = String(obj.uuids ?? '');
-        const uuids = uuidsStr ? uuidsStr.split(',').filter(Boolean) : [];
+        const uuids = Array.isArray(obj.uuids)
+          ? obj.uuids.map((u) => String(u).trim()).filter(Boolean)
+          : String(obj.uuids ?? '')
+              .split(',')
+              .map((s) => s.trim())
+              .filter(Boolean);
         const mfg = String(obj.mfg ?? '');
 
         const prev = this._scanDevices;
         const idx = prev.findIndex((d) => d.addr === addr);
+        const prevUuids = idx >= 0 ? prev[idx].uuids : [];
+        const mergedUuids = Array.from(new Set([...prevUuids, ...uuids]));
         const updated: BleScanDevice = {
           addr,
           addrType,
           name: name || (idx >= 0 ? prev[idx].name : ''),
           rssi,
-          uuids: uuids.length > 0 ? uuids : idx >= 0 ? prev[idx].uuids : [],
+          uuids: mergedUuids,
           mfg: mfg || (idx >= 0 ? prev[idx].mfg : ''),
           lastSeen: Date.now(),
         };

@@ -2,7 +2,8 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { 
   Play, Square, RotateCcw, Image as ImageIcon, 
   Settings2, Plus, Flag, Trash2, Rocket, Brush, X, Grid, Pencil, Monitor, Save, FolderOpen,
-  Menu, ExternalLink, Globe, MessageSquarePlus, Mail, BookOpen, Undo2, Redo2, Video, Copy, Info
+  Menu, ExternalLink, Globe, MessageSquarePlus, Mail, BookOpen, Undo2, Redo2, Video, Copy, Info,
+  Usb, Bot, Check
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { Stage } from './components/Stage';
@@ -27,7 +28,7 @@ import { BlockType, BlockInstance, Stack, isTriggerBlock } from './blocks';
 import { DragState } from './dragState';
 import { detachBlock, attachBlock, cloneBlocks, sanitizeStacks } from './workspaceUtils';
 import { getAssetUrl } from './utils/assets';
-import { playSoundEffect } from './utils/soundEffects';
+import { playSoundEffect, playAnimalSound, stopAnimalSound } from './utils/soundEffects';
 import { trackPageVisit, trackGreenFlagRun, trackProjectSave } from './lib/analytics';
 import {
   icqbotController,
@@ -35,8 +36,7 @@ import {
   IcqbotSensorEvent,
   TILT_OPTIONS,
   PHOTO_OPTIONS,
-  parseSingleMotorParam,
-  parseDualMotorParam,
+  parseMotorAction,
 } from './lib/icqbotProtocol';
 
 const INITIAL_SPRITE_STATE = {
@@ -816,6 +816,8 @@ export default function App() {
           newBlock.text = 'orange';
         } else if (currentDrag.blockType === 'POP') {
           newBlock.text = 'pop';
+        } else if (currentDrag.blockType === 'PLAY_ANIMAL') {
+          newBlock.text = 'dog';
         } else if (currentDrag.blockType === 'TILT_BACK') {
           newBlock.text = 'option_1';
         } else if (currentDrag.blockType === 'DIS_SENSOR') {
@@ -825,9 +827,9 @@ export default function App() {
         } else if (currentDrag.blockType === 'START_BUTTON') {
           newBlock.text = '1:0';
         } else if (currentDrag.blockType === 'MOTOR_M1' || currentDrag.blockType === 'MOTOR_M2') {
-          newBlock.text = '1:180';
+          newBlock.text = 'fwd';
         } else if (currentDrag.blockType === 'MOTOR_SPEED') {
-          newBlock.text = '1:150:1:150';
+          newBlock.times = 180;
         } else if (currentDrag.blockType === 'LED_COLOR') {
           newBlock.times = 2;
         }
@@ -886,7 +888,17 @@ export default function App() {
           const clickedBlock = currentDrag.blocks?.[0];
           const isDirectHardwareCmd =
             clickedBlock &&
-            ['MOTOR_M1', 'MOTOR_M2', 'MOTOR_SPEED', 'MOTOR_STOP', 'LED_COLOR'].includes(clickedBlock.type) &&
+            [
+              'MOTOR_M1',
+              'MOTOR_M2',
+              'MOTOR_SPEED',
+              'MOTOR_FORWARD',
+              'MOTOR_BACKWARD',
+              'MOTOR_LEFT',
+              'MOTOR_RIGHT',
+              'MOTOR_STOP',
+              'LED_COLOR',
+            ].includes(clickedBlock.type) &&
             originalStack.blocks[0]?.id !== currentDrag.blockId;
           if (isDirectHardwareCmd) {
             void runTrackedRef.current([clickedBlock], curCharId);
@@ -1063,7 +1075,12 @@ export default function App() {
     saveToUndo(stacks);
     const updateTimes = (items: BlockInstance[]): BlockInstance[] => {
       return items.map(b => {
-        if (b.id === id) return { ...b, times };
+        if (b.id === id) {
+          if (b.type === 'MOTOR_SPEED') {
+            icqbotController.setPresetSpeed(times);
+          }
+          return { ...b, times };
+        }
         if (b.children) return { ...b, children: updateTimes(b.children) };
         return b;
       });
@@ -1485,6 +1502,11 @@ export default function App() {
           await new Promise(r => setTimeout(r, 220));
           break;
         }
+        case 'PLAY_ANIMAL': {
+          const animalId = block.text || 'dog';
+          await playAnimalSound(animalId);
+          break;
+        }
         case 'PLAY_RECORDED': {
           const recordingId = block.times !== undefined ? block.times : 1;
           const url = recordingsRef.current[recordingId];
@@ -1579,19 +1601,33 @@ export default function App() {
         case 'START_VOICE':
         case 'START_BUTTON':
           break;
+        case 'MOTOR_SPEED': {
+          const speed = block.times !== undefined ? block.times : 180;
+          icqbotController.setPresetSpeed(speed);
+          break;
+        }
         case 'MOTOR_M1': {
-          const { dir, speed } = parseSingleMotorParam(block.text, block.times);
-          await icqbotController.setMotor1(dir, speed);
+          await icqbotController.runMotor1Action(parseMotorAction(block.text));
           break;
         }
         case 'MOTOR_M2': {
-          const { dir, speed } = parseSingleMotorParam(block.text, block.times);
-          await icqbotController.setMotor2(dir, speed);
+          await icqbotController.runMotor2Action(parseMotorAction(block.text));
           break;
         }
-        case 'MOTOR_SPEED': {
-          const p = parseDualMotorParam(block.text, block.times);
-          await icqbotController.setBothMotors(p.m1Dir, p.m1Speed, p.m2Dir, p.m2Speed);
+        case 'MOTOR_FORWARD': {
+          await icqbotController.moveRobot('forward');
+          break;
+        }
+        case 'MOTOR_BACKWARD': {
+          await icqbotController.moveRobot('backward');
+          break;
+        }
+        case 'MOTOR_LEFT': {
+          await icqbotController.moveRobot('left');
+          break;
+        }
+        case 'MOTOR_RIGHT': {
+          await icqbotController.moveRobot('right');
           break;
         }
         case 'MOTOR_STOP': {
@@ -1773,6 +1809,7 @@ export default function App() {
     setActiveBlockId(null);
     activeRunsCountRef.current = 0;
     runningStacksRef.current.clear();
+    stopAnimalSound();
     void icqbotController.stopMotors();
   };
 
@@ -1857,33 +1894,34 @@ export default function App() {
           <button
             onClick={() => setIsHardwareModalOpen(true)}
             className={cn(
-              "relative flex items-center gap-2 px-2.5 py-1.5 rounded-2xl border-2 transition-all hover:scale-105 active:scale-95 cursor-pointer shadow-xs",
+              "relative flex items-center gap-1.5 px-2.5 py-1.5 rounded-2xl border-2 transition-all hover:scale-105 active:scale-95 cursor-pointer shadow-xs",
               hwSnapshot.bridgeStatus.bleState === 'CONNECTED'
-                ? "bg-emerald-50 border-emerald-400 text-emerald-800"
+                ? "bg-emerald-50 border-emerald-400 text-emerald-700"
                 : hwSnapshot.serialState.connected
-                  ? "bg-amber-50 border-amber-400 text-amber-800"
-                  : "bg-slate-50 border-slate-200 text-slate-700 hover:border-orange-300"
+                  ? "bg-amber-50 border-amber-400 text-amber-700"
+                  : "bg-slate-50 border-slate-200 text-slate-400 hover:border-orange-300"
             )}
-            title="连接 ICQbot 硬件 (ESP32-C3 BLE)"
+            title="连接硬件"
+            aria-label="连接硬件"
           >
-            <img className="w-8 h-8 object-contain" src={getAssetUrl("UI/bleCon.png")} alt="ICQbot Hardware" />
-            <span className="hidden lg:inline text-xs font-black">
-              {hwSnapshot.bridgeStatus.bleState === 'CONNECTED'
-                ? '已连 ICQbot'
-                : hwSnapshot.serialState.connected
-                  ? '串口已连'
-                  : '连接硬件'}
-            </span>
-            <span
-              className={cn(
-                "w-2.5 h-2.5 rounded-full border border-white shrink-0",
-                hwSnapshot.bridgeStatus.bleState === 'CONNECTED'
-                  ? "bg-emerald-500 animate-pulse"
-                  : hwSnapshot.serialState.connected
-                    ? "bg-amber-500"
-                    : "bg-slate-400"
+            <img className="w-7 h-7 object-contain" src={getAssetUrl("UI/bleCon.png")} alt="Hardware" />
+            <div className="flex items-center gap-1">
+              <Usb
+                className={cn(
+                  "w-4 h-4",
+                  hwSnapshot.serialState.connected ? "text-emerald-600" : "text-slate-300"
+                )}
+              />
+              <Bot
+                className={cn(
+                  "w-4 h-4",
+                  hwSnapshot.bridgeStatus.bleState === 'CONNECTED' ? "text-emerald-600" : "text-slate-300"
+                )}
+              />
+              {hwSnapshot.bridgeStatus.bleState === 'CONNECTED' && (
+                <Check className="w-3.5 h-3.5 text-emerald-600 stroke-[3]" />
               )}
-            />
+            </div>
           </button>
         </div>
         

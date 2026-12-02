@@ -1,22 +1,19 @@
 import React from 'react';
-import { BLOCK_DEFS, BlockType, BlockCategory } from '../blocks';
+import { BLOCK_DEFS, BlockType, BlockCategory, isTriggerBlock } from '../blocks';
 import { cn } from '../lib/utils';
-import { Mic, OctagonX } from 'lucide-react';
+import { ArrowUp } from 'lucide-react';
 import { getAssetUrl } from '../utils/assets';
+import { ANIMAL_SOUNDS } from '../utils/soundEffects';
 import { SceneThumbnail } from './SceneThumbnail';
 import {
   LED_COLORS,
   PHOTO_OPTIONS,
   TILT_OPTIONS,
-  parseSingleMotorParam,
-  parseDualMotorParam,
+  VOICE_COMMANDS,
+  parseMotorAction,
 } from '../lib/icqbotProtocol';
 import {
-  DualMotorGraphic,
   LedBulbGraphic,
-  PhysicalButtonIcon,
-  SingleMotorGraphic,
-  VoiceCommandIcon,
 } from './IcqbotIcons';
 
 const CATEGORY_COLORS: Record<BlockCategory, { bgStart: string; bgEnd: string; border: string; glow: string }> = {
@@ -51,7 +48,15 @@ export function VisualBlock({ type, isActive, onClick, className, times, text, i
   const colors = CATEGORY_COLORS[def.category] || { bgStart: '#ffe57f', bgEnd: '#ffb300', border: '#fff5cc', glow: 'rgba(255, 198, 0, 0.55)' };
 
   const isMotion = def.category === 'MOTION';
-  const iconSizeClass = isMotion ? "w-[44px] h-[44px]" : "w-[52px] h-[52px]";
+  const isMotor = def.category === 'MOTOR';
+  const isAnimal = type === 'PLAY_ANIMAL';
+  const iconSizeClass = isMotion
+    ? "w-[44px] h-[44px]"
+    : isMotor
+      ? "w-[62px] h-[54px] object-contain"
+      : isAnimal
+        ? "w-[58px] h-[50px] object-contain"
+        : "w-[52px] h-[52px]";
   let iconSrc = def.icon ? getAssetUrl(def.icon) : '';
 
   //根据选择来切换模块的显示图标
@@ -73,12 +78,19 @@ export function VisualBlock({ type, isActive, onClick, className, times, text, i
   } else if (type === 'DIS_SENSOR') {
     const found = PHOTO_OPTIONS.find((o) => o.id === (text || 'near'));
     iconSrc = getAssetUrl(found?.icon || '/icons/light-n.svg');
+  } else if (type === 'MOTOR_M1' || type === 'MOTOR_M2') {
+    const motorNum = type === 'MOTOR_M1' ? 1 : 2;
+    const action = parseMotorAction(text);
+    iconSrc = getAssetUrl(`/icons/motor-m${motorNum}-${action}.svg`);
+  } else if (type === 'PLAY_ANIMAL') {
+    const animal = ANIMAL_SOUNDS.find((a) => a.id === (text || 'dog')) || ANIMAL_SOUNDS[0];
+    iconSrc = getAssetUrl(animal.icon);
   }
 
   // Compute a beautiful single path for the puzzle piece background at exactly 90x64 dimensions
   let pathD = "";
-  if (def.category === 'EVENTS' && type !== 'SEND_MESSAGE') {
-    // EVENTS starting blocks have a large rounded left side and a right bump
+  if (isTriggerBlock(type)) {
+    // Trigger starting blocks have a large rounded left side and a right bump
     pathD = "M 32,0.5 L 71.5,0.5 A 8,8 0 0,1 79.5,8.5 L 79.5,22 A 10,10 0 0,1 79.5,42 L 79.5,55.5 A 8,8 0 0,1 71.5,63.5 L 32,63.5 A 31.5,31.5 0 0,1 32,0.5 Z";
   } else if (def.category === 'END') {
     // END blocks have left notch and a large rounded right side (D-shape)
@@ -94,69 +106,37 @@ export function VisualBlock({ type, isActive, onClick, className, times, text, i
 
   const renderCustomContent = () => {
     if (type === 'START_VOICE') {
+      const targetHex = (text || '0x24').toLowerCase();
+      const matched = VOICE_COMMANDS.find((c) => c.hex.toLowerCase() === targetHex) || VOICE_COMMANDS[4];
       return (
-        <div className="relative flex items-center justify-center pl-2">
-          <div className="w-11 h-11 rounded-full bg-white/95 shadow-sm flex items-center justify-center border-2 border-amber-200 relative">
-            <Mic className="w-5 h-5 text-amber-600 stroke-[2.5]" />
-            {text && (
-              <div className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-amber-500 border-2 border-white flex items-center justify-center text-white shadow-xs">
-                <VoiceCommandIcon hex={text} className="w-3 h-3" />
-              </div>
-            )}
-          </div>
+        <div className="relative flex items-center justify-center pl-1.5">
+          <img
+            src={getAssetUrl(matched.icon)}
+            alt={matched.shortLabel}
+            className="w-[64px] h-[56px] object-contain pointer-events-none select-none drop-shadow-sm"
+          />
         </div>
       );
     }
 
     if (type === 'START_BUTTON') {
       const [btnIdx = '1', btnState = '0'] = (text || '1:0').split(':');
+      const iconPath = btnIdx === '2' ? '/icons/button-2.svg' : '/icons/button-1.svg';
       return (
-        <div className="relative flex items-center justify-center pl-2">
-          <div className="w-12 h-11 rounded-2xl bg-white/95 shadow-sm flex items-center justify-center border-2 border-amber-200">
-            <PhysicalButtonIcon
-              buttonIndex={btnIdx === '2' ? 2 : 1}
-              pressed={btnState === '0'}
-              className="w-9 h-9"
-            />
-          </div>
-        </div>
-      );
-    }
-
-    if (type === 'MOTOR_M1' || type === 'MOTOR_M2') {
-      const parsed = parseSingleMotorParam(text, times);
-      return (
-        <div className="relative flex items-center justify-center">
-          <SingleMotorGraphic
-            motorIndex={type === 'MOTOR_M1' ? 1 : 2}
-            dir={parsed.dir}
-            className="w-12 h-12 drop-shadow-sm"
+        <div className="relative flex items-center justify-center pl-1.5">
+          <img
+            src={getAssetUrl(iconPath)}
+            alt={`Button ${btnIdx}`}
+            className={cn(
+              "w-[64px] h-[56px] object-contain pointer-events-none select-none drop-shadow-sm",
+              btnState === '1' && "opacity-75"
+            )}
           />
-        </div>
-      );
-    }
-
-    if (type === 'MOTOR_SPEED') {
-      const parsed = parseDualMotorParam(text, times);
-      return (
-        <div className="relative flex items-center justify-center">
-          <DualMotorGraphic
-            m1Dir={parsed.m1Dir}
-            m1Speed={parsed.m1Speed}
-            m2Dir={parsed.m2Dir}
-            m2Speed={parsed.m2Speed}
-            className="w-12 h-12 drop-shadow-sm"
-          />
-        </div>
-      );
-    }
-
-    if (type === 'MOTOR_STOP') {
-      return (
-        <div className="relative flex items-center justify-center">
-          <div className="w-11 h-11 rounded-full bg-rose-500 border-[2.5px] border-white shadow-md flex items-center justify-center">
-            <OctagonX className="w-6 h-6 text-white stroke-[2.5]" />
-          </div>
+          {btnState === '1' && (
+            <div className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-amber-500 border border-white flex items-center justify-center shadow-xs">
+              <ArrowUp className="w-2.5 h-2.5 text-white stroke-[3]" />
+            </div>
+          )}
         </div>
       );
     }

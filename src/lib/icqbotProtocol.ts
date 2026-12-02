@@ -13,6 +13,10 @@ import {
 // ICQbot BLE Protocol Constants
 // ---------------------------------------------------------------------------
 
+// 仅用于蓝牙扫描过滤的广播服务 UUID（不用于连接后的 GATT 读写通道绑定）
+export const ICQBOT_SCAN_FILTER_UUID = '0000ffe0-0000-1000-8000-00805f9b34fb';
+
+// 连接后用于通信的 GATT 服务与特征 UUID
 export const ICQBOT_SERVICE_UUID = '0000eee0-0000-1000-8000-00805f9b34fb';
 export const ICQBOT_CHAR_UUID = '0000eee1-0000-1000-8000-00805f9b34fb';
 export const ICQBOT_SERVICE_SHORT = 'eee0';
@@ -34,7 +38,9 @@ export const PORT_TYPE = {
   VOICE: 0x04,
 } as const;
 
-export type MotorDirection = 1 | 2; // 1: 正转 (Forward), 2: 反转 (Reverse)
+export type MotorDirection = 1 | 2; // 1: 逆时针 (CCW), 2: 顺时针 (CW)
+export type MotorAction = 'fwd' | 'rev' | 'stop';
+export type RobotMoveDirection = 'forward' | 'backward' | 'left' | 'right';
 
 export interface TiltOptionDef {
   id: string;
@@ -123,21 +129,22 @@ export interface VoiceCommandDef {
   hex: string;
   label: string;
   shortLabel: string;
+  icon: string;
 }
 
 export const VOICE_COMMANDS: VoiceCommandDef[] = [
-  { code: 0x1e, hex: '0x1E', label: '向左 (Left)', shortLabel: '向左' },
-  { code: 0x1f, hex: '0x1F', label: '向右 (Right)', shortLabel: '向右' },
-  { code: 0x20, hex: '0x20', label: '向上 (Up)', shortLabel: '向上' },
-  { code: 0x21, hex: '0x21', label: '向下 (Down)', shortLabel: '向下' },
-  { code: 0x24, hex: '0x24', label: '跳跃 (Jump)', shortLabel: '跳跃' },
-  { code: 0x25, hex: '0x25', label: '回家 (Home)', shortLabel: '回家' },
-  { code: 0x26, hex: '0x26', label: '停止 (Stop)', shortLabel: '停止' },
-  { code: 0x03, hex: '0x03', label: '左转 (Turn Left)', shortLabel: '左转' },
-  { code: 0x04, hex: '0x04', label: '右转 (Turn Right)', shortLabel: '右转' },
-  { code: 0x31, hex: '0x31', label: '自学习命令词一', shortLabel: '词一' },
-  { code: 0x32, hex: '0x32', label: '自学习命令词二', shortLabel: '词二' },
-  { code: 0x33, hex: '0x33', label: '自学习命令词三', shortLabel: '词三' },
+  { code: 0x1e, hex: '0x1E', label: '向左 (Left)', shortLabel: '向左', icon: '/icons/voice-left.svg' },
+  { code: 0x1f, hex: '0x1F', label: '向右 (Right)', shortLabel: '向右', icon: '/icons/voice-right.svg' },
+  { code: 0x20, hex: '0x20', label: '向上 (Up)', shortLabel: '向上', icon: '/icons/voice-up.svg' },
+  { code: 0x21, hex: '0x21', label: '向下 (Down)', shortLabel: '向下', icon: '/icons/voice-down.svg' },
+  { code: 0x24, hex: '0x24', label: '跳跃 (Jump)', shortLabel: '跳跃', icon: '/icons/voice-jump.svg' },
+  { code: 0x25, hex: '0x25', label: '回家 (Home)', shortLabel: '回家', icon: '/icons/voice-home.svg' },
+  { code: 0x26, hex: '0x26', label: '停止 (Stop)', shortLabel: '停止', icon: '/icons/voice-stop.svg' },
+  { code: 0x03, hex: '0x03', label: '左转 (Turn Left)', shortLabel: '左转', icon: '/icons/voice-turn-left.svg' },
+  { code: 0x04, hex: '0x04', label: '右转 (Turn Right)', shortLabel: '右转', icon: '/icons/voice-turn-right.svg' },
+  { code: 0x31, hex: '0x31', label: '自学习命令词一', shortLabel: '词一', icon: '/icons/voice-word-1.svg' },
+  { code: 0x32, hex: '0x32', label: '自学习命令词二', shortLabel: '词二', icon: '/icons/voice-word-2.svg' },
+  { code: 0x33, hex: '0x33', label: '自学习命令词三', shortLabel: '词三', icon: '/icons/voice-word-3.svg' },
 ];
 
 export interface ButtonOptionDef {
@@ -220,11 +227,24 @@ export interface IcqbotSnapshot {
   rxPacketCount: number;
   txPacketCount: number;
   isIcqbotChannelBound: boolean;
+  presetSpeed: number;
 }
 
 // ---------------------------------------------------------------------------
 // Helper Encoders / Decoders
 // ---------------------------------------------------------------------------
+
+export function normalizeBleUuid(uuid: string): string {
+  const clean = uuid.trim().toLowerCase().replace(/^0x/, '');
+  if (/^[0-9a-f]{4}$/.test(clean)) {
+    return `0000${clean}-0000-1000-8000-00805f9b34fb`;
+  }
+  return clean;
+}
+
+export function matchesBleScanFilter(device: BleScanDevice): boolean {
+  return device.uuids.some((u) => normalizeBleUuid(u) === ICQBOT_SCAN_FILTER_UUID);
+}
 
 export function clampByte(val: number, min = 0, max = 255): number {
   const n = Math.round(Number(val));
@@ -298,6 +318,27 @@ export function encodeDualMotorParam(
   m2Speed: number
 ): string {
   return `${m1Dir}:${clampByte(m1Speed, 0, 255)}:${m2Dir}:${clampByte(m2Speed, 0, 255)}`;
+}
+
+export function clampSignedSpeed(val: number): number {
+  const n = Math.round(Number(val));
+  if (Number.isNaN(n)) return 0;
+  return Math.max(-255, Math.min(255, n));
+}
+
+export function parseMotorAction(text?: string): MotorAction {
+  if (!text) return 'fwd';
+  const raw = text.trim().toLowerCase();
+  if (raw === 'fwd' || raw === '1') return 'fwd';
+  if (raw === 'rev' || raw === '2') return 'rev';
+  if (raw === 'stop' || raw === '0') return 'stop';
+  if (raw.includes(':')) {
+    const [dStr, sStr] = raw.split(':');
+    const speed = parseInt(sStr, 10);
+    if (!Number.isNaN(speed) && speed === 0) return 'stop';
+    return dStr === '2' ? 'rev' : 'fwd';
+  }
+  return 'fwd';
 }
 
 /**
@@ -380,6 +421,7 @@ class IcqbotController {
   private _txPacketCount = 0;
   private _rxBuffer: number[] = [];
   private _uuidBindAttemptedForAddr = '';
+  private _presetSpeed = 180; // -255 ~ 255，负号表示反向运动
 
   // Edge detection caches for sensor triggers
   private prevPort1Type = -1;
@@ -475,11 +517,20 @@ class IcqbotController {
     return { ...this._controlState };
   }
 
+  get presetSpeed(): number {
+    return this._presetSpeed;
+  }
+
+  public setPresetSpeed(speed: number): void {
+    this._presetSpeed = clampSignedSpeed(speed);
+    this.notifySnapshot();
+  }
+
   getSnapshot(): IcqbotSnapshot {
     return {
       serialState: this.bridge.getSerialState(),
       bridgeStatus: this.bridge.status,
-      scanDevices: this.bridge.scanDevices,
+      scanDevices: this.bridge.scanDevices.filter(matchesBleScanFilter),
       gattServices: this.bridge.gattServices,
       logs: this.bridge.logs,
       controlState: { ...this._controlState },
@@ -488,6 +539,7 @@ class IcqbotController {
       rxPacketCount: this._rxPacketCount,
       txPacketCount: this._txPacketCount,
       isIcqbotChannelBound: this.isIcqbotChannelBound,
+      presetSpeed: this._presetSpeed,
     };
   }
 
@@ -689,6 +741,46 @@ class IcqbotController {
   public stopMotors(): Promise<void> {
     // 停止两个电机时必须保留当前的 ledColor（遵循协议 4.4 节）
     return this.updateAndSendControl({ motor1Speed: 0, motor2Speed: 0 });
+  }
+
+  private resolveActionCommand(action: MotorAction): { dir: MotorDirection; speed: number } {
+    if (action === 'stop') {
+      return { dir: 1, speed: 0 };
+    }
+    // 硬件实际转向定义: 2 = 顺时针(fwd图标), 1 = 逆时针(rev图标)
+    const baseDir: MotorDirection = action === 'rev' ? 1 : 2;
+    const isNeg = this._presetSpeed < 0;
+    const dir: MotorDirection = isNeg ? (baseDir === 1 ? 2 : 1) : baseDir;
+    return { dir, speed: Math.abs(this._presetSpeed) };
+  }
+
+  public runMotor1Action(action: MotorAction): Promise<void> {
+    const { dir, speed } = this.resolveActionCommand(action);
+    return this.setMotor1(dir, speed);
+  }
+
+  public runMotor2Action(action: MotorAction): Promise<void> {
+    const { dir, speed } = this.resolveActionCommand(action);
+    return this.setMotor2(dir, speed);
+  }
+
+  public moveRobot(direction: RobotMoveDirection): Promise<void> {
+    const absSpeed = Math.abs(this._presetSpeed);
+    const isNeg = this._presetSpeed < 0;
+    const flip = (d: MotorDirection): MotorDirection => (isNeg ? (d === 1 ? 2 : 1) : d);
+
+    // M1(左轮): 前进=逆时针(1), 后退=顺时针(2)
+    // M2(右轮): 前进=顺时针(2), 后退=逆时针(1)
+    switch (direction) {
+      case 'forward':
+        return this.setBothMotors(flip(1), absSpeed, flip(2), absSpeed);
+      case 'backward':
+        return this.setBothMotors(flip(2), absSpeed, flip(1), absSpeed);
+      case 'left':
+        return this.setBothMotors(flip(2), absSpeed, flip(2), absSpeed);
+      case 'right':
+        return this.setBothMotors(flip(1), absSpeed, flip(1), absSpeed);
+    }
   }
 
   public setLedColor(ledColor: number): Promise<void> {

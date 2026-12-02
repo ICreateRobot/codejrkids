@@ -5,13 +5,10 @@ import { KeypadMode } from './KidKeypad';
 import { cn } from '../lib/utils';
 import { getAssetUrl } from '../utils/assets';
 import { SOUND_EFFECTS } from '../utils/soundEffects';
-import { RotateCcw, RotateCw } from 'lucide-react';
 import {
   LED_COLORS,
-  parseDualMotorParam,
-  parseSingleMotorParam,
+  parseMotorAction,
 } from '../lib/icqbotProtocol';
-import { VoiceCommandIcon } from './IcqbotIcons';
 
 interface Character {
   id: string;
@@ -48,6 +45,7 @@ const getDefaultValue = (type: BlockType): number => {
   if (type === 'SET_SPEED') return 2;
   if (type === 'GOTO_PAGE') return 2;
   if (type === 'LED_COLOR') return 2;
+  if (type === 'MOTOR_SPEED') return 180;
   return 1;
 };
 
@@ -163,12 +161,13 @@ export const WorkspaceBlock: React.FC<WorkspaceBlockProps> = ({
   const hasMessageParam = ['START_GET_MESSAGE', 'SEND_MESSAGE'].includes(block.type);
   const hasSceneParam = block.type === 'GOTO_PAGE';
   const hasSoundParam = block.type === 'POP';
+  const hasAnimalParam = block.type === 'PLAY_ANIMAL';
   const hasTiltParam = block.type === 'TILT_BACK';
   const hasPhotoParam = block.type === 'DIS_SENSOR';
   const hasVoiceParam = block.type === 'START_VOICE';
   const hasButtonParam = block.type === 'START_BUTTON';
   const hasSingleMotorParam = block.type === 'MOTOR_M1' || block.type === 'MOTOR_M2';
-  const hasDualMotorParam = block.type === 'MOTOR_SPEED';
+  const hasMotorSpeedParam = block.type === 'MOTOR_SPEED';
   const hasLedParam = block.type === 'LED_COLOR';
 
   const hasAnyParam =
@@ -179,12 +178,13 @@ export const WorkspaceBlock: React.FC<WorkspaceBlockProps> = ({
     hasMessageParam ||
     hasSceneParam ||
     hasSoundParam ||
+    hasAnimalParam ||
     hasTiltParam ||
     hasPhotoParam ||
     hasVoiceParam ||
     hasButtonParam ||
     hasSingleMotorParam ||
-    hasDualMotorParam ||
+    hasMotorSpeedParam ||
     hasLedParam;
 
   return (
@@ -392,6 +392,24 @@ export const WorkspaceBlock: React.FC<WorkspaceBlockProps> = ({
               </div>
             )}
 
+            {hasAnimalParam && (
+              <div
+                onClick={(e) => {
+                  e.stopPropagation();
+                  const currentAnimal = block.text || 'dog';
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  onOpenKeypad?.('animal_sound', '', currentAnimal, (val) => {
+                    onTextChange?.(block.id, val);
+                  }, rect);
+                }}
+                className="px-2 py-0.5 bg-white rounded-full shadow-md border-2 border-emerald-400 hover:border-emerald-600 hover:scale-110 active:scale-95 cursor-pointer pointer-events-auto select-none flex items-center gap-1"
+              >
+                <svg className="w-2 h-2 text-emerald-600 fill-current shrink-0" viewBox="0 0 10 6">
+                  <path d="M0,0 L10,0 L5,6 Z" />
+                </svg>
+              </div>
+            )}
+
             {hasTiltParam && (
               <div
                 onClick={(e) => {
@@ -438,10 +456,9 @@ export const WorkspaceBlock: React.FC<WorkspaceBlockProps> = ({
                     onTextChange?.(block.id, val);
                   }, rect);
                 }}
-                className="px-2 py-0.5 bg-white rounded-full shadow-md border-2 border-amber-400 hover:border-orange-500 hover:scale-110 cursor-pointer pointer-events-auto select-none flex items-center gap-1"
+                className="px-2 py-0.5 bg-white rounded-full shadow-md border-2 border-emerald-400 hover:border-emerald-600 hover:scale-110 cursor-pointer pointer-events-auto select-none flex items-center gap-1"
               >
-                <VoiceCommandIcon hex={block.text || '0x24'} className="w-3 h-3 text-amber-800 shrink-0" />
-                <svg className="w-1.5 h-1.5 text-amber-700 fill-current shrink-0" viewBox="0 0 10 6">
+                <svg className="w-2 h-2 text-emerald-600 fill-current shrink-0" viewBox="0 0 10 6">
                   <path d="M0,0 L10,0 L5,6 Z" />
                 </svg>
               </div>
@@ -469,13 +486,12 @@ export const WorkspaceBlock: React.FC<WorkspaceBlockProps> = ({
               <div
                 onClick={(e) => {
                   e.stopPropagation();
-                  const parsed = parseSingleMotorParam(block.text, block.times);
-                  const init = `${parsed.dir}:${parsed.speed}`;
+                  const action = parseMotorAction(block.text);
                   const rect = e.currentTarget.getBoundingClientRect();
                   onOpenKeypad?.(
                     'motor_single',
-                    block.type === 'MOTOR_M1' ? 'M1' : 'M2',
-                    init,
+                    block.type === 'MOTOR_M1' ? '1' : '2',
+                    action,
                     (val) => {
                       onTextChange?.(block.id, val);
                     },
@@ -484,45 +500,26 @@ export const WorkspaceBlock: React.FC<WorkspaceBlockProps> = ({
                 }}
                 className="px-2 py-0.5 bg-white rounded-full shadow-md border-2 border-emerald-400 hover:border-emerald-600 hover:scale-110 cursor-pointer pointer-events-auto select-none flex items-center gap-1"
               >
-                {(() => {
-                  const parsed = parseSingleMotorParam(block.text, block.times);
-                  return (
-                    <>
-                      {parsed.dir === 1 ? (
-                        <RotateCw className="w-2.5 h-2.5 text-sky-600 stroke-[2.8]" />
-                      ) : (
-                        <RotateCcw className="w-2.5 h-2.5 text-orange-600 stroke-[2.8]" />
-                      )}
-                      <span className="text-[10px] font-black text-emerald-900 font-mono">
-                        {parsed.speed}
-                      </span>
-                    </>
-                  );
-                })()}
+                <svg className="w-2 h-2 text-emerald-700 fill-current" viewBox="0 0 10 6">
+                  <path d="M0,0 L10,0 L5,6 Z" />
+                </svg>
               </div>
             )}
 
-            {hasDualMotorParam && (
+            {hasMotorSpeedParam && (
               <div
                 onClick={(e) => {
                   e.stopPropagation();
-                  const parsed = parseDualMotorParam(block.text, block.times);
-                  const init = `${parsed.m1Dir}:${parsed.m1Speed}:${parsed.m2Dir}:${parsed.m2Speed}`;
+                  const currentVal = block.times !== undefined ? block.times : 180;
                   const rect = e.currentTarget.getBoundingClientRect();
-                  onOpenKeypad?.('motor_dual', 'M1/M2', init, (val) => {
-                    onTextChange?.(block.id, val);
+                  onOpenKeypad?.('motor_preset_speed', '', String(currentVal), (val) => {
+                    const parsed = parseInt(val, 10);
+                    onTimesChange(block.id, Number.isNaN(parsed) ? 180 : Math.max(-255, Math.min(255, parsed)));
                   }, rect);
                 }}
-                className="px-2 py-0.5 max-w-[82px] bg-white rounded-full shadow-md border-2 border-emerald-400 hover:border-emerald-600 hover:scale-110 cursor-pointer pointer-events-auto select-none flex items-center gap-1"
+                className="px-2.5 py-0.5 min-w-[28px] text-center bg-white text-emerald-900 font-black text-[12px] font-mono rounded-full shadow-md border-2 border-emerald-400 hover:border-emerald-600 hover:scale-110 active:scale-95 transition-all cursor-pointer pointer-events-auto select-none"
               >
-                {(() => {
-                  const p = parseDualMotorParam(block.text, block.times);
-                  return (
-                    <span className="text-[10px] font-black text-emerald-900 font-mono truncate">
-                      {p.m1Speed}/{p.m2Speed}
-                    </span>
-                  );
-                })()}
+                {block.times !== undefined ? block.times : 180}
               </div>
             )}
 
@@ -536,7 +533,7 @@ export const WorkspaceBlock: React.FC<WorkspaceBlockProps> = ({
                     onTimesChange(block.id, parseInt(val, 10) || 0);
                   }, rect);
                 }}
-                className="w-7 h-5 bg-white rounded-md shadow-md border-2 border-emerald-400 hover:border-emerald-600 hover:scale-110 cursor-pointer pointer-events-auto select-none flex items-center justify-center gap-0.5"
+                className="w-7 h-5 bg-white rounded-md shadow-md border-2 border-purple-400 hover:border-purple-600 hover:scale-110 cursor-pointer pointer-events-auto select-none flex items-center justify-center gap-0.5"
               >
                 {(() => {
                   const code = block.times !== undefined ? block.times : 2;

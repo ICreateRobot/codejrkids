@@ -1,3 +1,5 @@
+import { getAssetUrl } from './assets';
+
 export interface SoundEffectItem {
   id: string;
   name: string;
@@ -6,6 +8,76 @@ export interface SoundEffectItem {
   borderColor: string;
   textColor: string;
   description: string;
+}
+
+export interface AnimalSoundItem {
+  id: string;
+  name: string;
+  icon: string;
+  audioPath: string;
+}
+
+export const ANIMAL_SOUNDS: AnimalSoundItem[] = [
+  { id: 'dog', name: 'Dog', icon: '/icons/animal-dog.svg', audioPath: '/assets/aistudio/dog_07e0d298.mp3' },
+  { id: 'cock', name: 'Rooster', icon: '/icons/animal-cock.svg', audioPath: '/assets/aistudio/cock_7705db5c.mp3' },
+  { id: 'tiger', name: 'Tiger', icon: '/icons/animal-tiger.svg', audioPath: '/assets/aistudio/tiger_f23b98cd.mp3' },
+  { id: 'horse', name: 'Horse', icon: '/icons/animal-horse.svg', audioPath: '/assets/aistudio/horse_2bd12dd7.mp3' },
+  { id: 'cow', name: 'Cow', icon: '/icons/animal-cow.svg', audioPath: '/assets/aistudio/cow_37706225.mp3' },
+  { id: 'sheep', name: 'Sheep', icon: '/icons/animal-sheep.svg', audioPath: '/assets/aistudio/sheep_02a41253.mp3' },
+  { id: 'cat', name: 'Cat', icon: '/icons/animal-cat.svg', audioPath: '/assets/aistudio/cat_aed3762c.mp3' },
+  { id: 'bird', name: 'Bird', icon: '/icons/animal-bird.svg', audioPath: '/assets/aistudio/bird_53ad8374.mp3' },
+  { id: 'pig', name: 'Pig', icon: '/icons/animal-pig.svg', audioPath: '/assets/aistudio/pig_a941276d.mp3' },
+];
+
+let activeAnimalAudio: HTMLAudioElement | null = null;
+let activeAnimalResolve: (() => void) | null = null;
+
+export function stopAnimalSound(): void {
+  if (activeAnimalAudio) {
+    try {
+      activeAnimalAudio.pause();
+      activeAnimalAudio.currentTime = 0;
+    } catch {
+      // ignore
+    }
+    activeAnimalAudio = null;
+  }
+  if (activeAnimalResolve) {
+    const resolve = activeAnimalResolve;
+    activeAnimalResolve = null;
+    resolve();
+  }
+}
+
+export function playAnimalSound(animalId: string): Promise<void> {
+  const item = ANIMAL_SOUNDS.find((a) => a.id === animalId) || ANIMAL_SOUNDS[0];
+  stopAnimalSound();
+
+  return new Promise<void>((resolve) => {
+    try {
+      const audio = new Audio(getAssetUrl(item.audioPath));
+      activeAnimalAudio = audio;
+      const finish = () => {
+        if (activeAnimalAudio === audio) {
+          activeAnimalAudio = null;
+        }
+        if (activeAnimalResolve === finish) {
+          activeAnimalResolve = null;
+        }
+        resolve();
+      };
+      activeAnimalResolve = finish;
+      audio.onended = finish;
+      audio.onerror = finish;
+      audio.play().catch((err) => {
+        console.error('Animal audio playback error:', err);
+        finish();
+      });
+    } catch (err) {
+      console.error('Animal audio playback error:', err);
+      resolve();
+    }
+  });
 }
 
 export const SOUND_EFFECTS: SoundEffectItem[] = [
