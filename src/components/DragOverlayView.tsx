@@ -18,7 +18,7 @@ export function DragOverlayView({ dragState, scenes = [], characters = [] }: Dra
       style={{ left: dragState.currentX - dragState.offsetX, top: dragState.currentY - dragState.offsetY }}
     >
       {dragState.source === 'PALETTE' && dragState.blockType && (
-        <VisualBlock type={dragState.blockType} />
+        <VisualBlock type={dragState.blockType} times={dragState.times} />
       )}
       
       {dragState.source === 'WORKSPACE' && dragState.blocks && dragState.blocks.map((block, index) => (

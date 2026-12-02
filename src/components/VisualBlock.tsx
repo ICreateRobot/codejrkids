@@ -1,9 +1,23 @@
 import React from 'react';
 import { BLOCK_DEFS, BlockType, BlockCategory } from '../blocks';
 import { cn } from '../lib/utils';
-import { Rocket } from 'lucide-react';
+import { Mic, OctagonX } from 'lucide-react';
 import { getAssetUrl } from '../utils/assets';
 import { SceneThumbnail } from './SceneThumbnail';
+import {
+  LED_COLORS,
+  PHOTO_OPTIONS,
+  TILT_OPTIONS,
+  parseSingleMotorParam,
+  parseDualMotorParam,
+} from '../lib/icqbotProtocol';
+import {
+  DualMotorGraphic,
+  LedBulbGraphic,
+  PhysicalButtonIcon,
+  SingleMotorGraphic,
+  VoiceCommandIcon,
+} from './IcqbotIcons';
 
 const CATEGORY_COLORS: Record<BlockCategory, { bgStart: string; bgEnd: string; border: string; glow: string }> = {
   EVENTS: { bgStart: '#ffe57f', bgEnd: '#ffb300', border: '#fff5cc', glow: 'rgba(255, 198, 0, 0.3)' },
@@ -13,10 +27,10 @@ const CATEGORY_COLORS: Record<BlockCategory, { bgStart: string; bgEnd: string; b
   CONTROL: { bgStart: '#ffb347', bgEnd: '#cc6600', border: '#ffe5bf', glow: 'rgba(255, 153, 0, 0.3)' },
   END: { bgStart: '#ff8080', bgEnd: '#cc2222', border: '#ffd9d9', glow: 'rgba(255, 77, 77, 0.3)' },
   MOTOR: {
-    bgStart: '#CDCDB4',
-    bgEnd: '#8B8B7A',
-    border: '#b3ccff',
-    glow: 'rgba(51, 115, 204, 0.3)',
+    bgStart: '#38d9a9',
+    bgEnd: '#099268',
+    border: '#c3fae8',
+    glow: 'rgba(12, 166, 120, 0.35)',
   },
 };
 
@@ -38,7 +52,7 @@ export function VisualBlock({ type, isActive, onClick, className, times, text, i
 
   const isMotion = def.category === 'MOTION';
   const iconSizeClass = isMotion ? "w-[44px] h-[44px]" : "w-[52px] h-[52px]";
-  let iconSrc = getAssetUrl(def.icon);
+  let iconSrc = def.icon ? getAssetUrl(def.icon) : '';
 
   //根据选择来切换模块的显示图标
   if (type === 'START_GET_MESSAGE') {
@@ -50,23 +64,15 @@ export function VisualBlock({ type, isActive, onClick, className, times, text, i
     const cap = color.charAt(0).toUpperCase() + color.slice(1);
     iconSrc = getAssetUrl(`/icons/LetterSend_${cap}.svg`);
   } else if (type === 'SET_SPEED') {
-    // Mapping: 1 (Slow) -> speed0, 2 (Medium) -> speed1, 3 (Fast) -> speed2
-    // Force numeric value to be safe
     const speedLevel = typeof times === 'number' ? times : (typeof times === 'string' ? parseInt(times) : 2);
     const speedIconIndex = Math.max(0, Math.min(2, speedLevel - 1));
     iconSrc = getAssetUrl(`/icons/speed${speedIconIndex}.svg`);
   } else if (type === 'TILT_BACK') {
-    // 根据选项值切换模块本身的图片
-    const imageMap: Record<string, string> = {
-      option_1: '/icons/tilt-b.svg',
-      option_2: '/icons/tilt-f.svg',
-      option_3: '/icons/tilt-l.svg',
-      option_4: '/icons/tilt-level.svg',
-      option_5: '/icons/tilt-r.svg',
-      option_6: '/icons/tilt-shak.svg',
-    };
-  
-    iconSrc = getAssetUrl(imageMap[text || 'option_1'] || def.icon);
+    const found = TILT_OPTIONS.find((o) => o.id === (text || 'option_1'));
+    iconSrc = getAssetUrl(found?.icon || def.icon);
+  } else if (type === 'DIS_SENSOR') {
+    const found = PHOTO_OPTIONS.find((o) => o.id === (text || 'near'));
+    iconSrc = getAssetUrl(found?.icon || '/icons/light-n.svg');
   }
 
   // Compute a beautiful single path for the puzzle piece background at exactly 90x64 dimensions
@@ -85,6 +91,94 @@ export function VisualBlock({ type, isActive, onClick, className, times, text, i
   const glowStyle = {
     filter: `drop-shadow(0 1px 2px ${colors.glow})` + (isActive ? ` drop-shadow(0 2px 4px ${colors.glow})` : '')
   };
+
+  const renderCustomContent = () => {
+    if (type === 'START_VOICE') {
+      return (
+        <div className="relative flex items-center justify-center pl-2">
+          <div className="w-11 h-11 rounded-full bg-white/95 shadow-sm flex items-center justify-center border-2 border-amber-200 relative">
+            <Mic className="w-5 h-5 text-amber-600 stroke-[2.5]" />
+            {text && (
+              <div className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-amber-500 border-2 border-white flex items-center justify-center text-white shadow-xs">
+                <VoiceCommandIcon hex={text} className="w-3 h-3" />
+              </div>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    if (type === 'START_BUTTON') {
+      const [btnIdx = '1', btnState = '0'] = (text || '1:0').split(':');
+      return (
+        <div className="relative flex items-center justify-center pl-2">
+          <div className="w-12 h-11 rounded-2xl bg-white/95 shadow-sm flex items-center justify-center border-2 border-amber-200">
+            <PhysicalButtonIcon
+              buttonIndex={btnIdx === '2' ? 2 : 1}
+              pressed={btnState === '0'}
+              className="w-9 h-9"
+            />
+          </div>
+        </div>
+      );
+    }
+
+    if (type === 'MOTOR_M1' || type === 'MOTOR_M2') {
+      const parsed = parseSingleMotorParam(text, times);
+      return (
+        <div className="relative flex items-center justify-center">
+          <SingleMotorGraphic
+            motorIndex={type === 'MOTOR_M1' ? 1 : 2}
+            dir={parsed.dir}
+            className="w-12 h-12 drop-shadow-sm"
+          />
+        </div>
+      );
+    }
+
+    if (type === 'MOTOR_SPEED') {
+      const parsed = parseDualMotorParam(text, times);
+      return (
+        <div className="relative flex items-center justify-center">
+          <DualMotorGraphic
+            m1Dir={parsed.m1Dir}
+            m1Speed={parsed.m1Speed}
+            m2Dir={parsed.m2Dir}
+            m2Speed={parsed.m2Speed}
+            className="w-12 h-12 drop-shadow-sm"
+          />
+        </div>
+      );
+    }
+
+    if (type === 'MOTOR_STOP') {
+      return (
+        <div className="relative flex items-center justify-center">
+          <div className="w-11 h-11 rounded-full bg-rose-500 border-[2.5px] border-white shadow-md flex items-center justify-center">
+            <OctagonX className="w-6 h-6 text-white stroke-[2.5]" />
+          </div>
+        </div>
+      );
+    }
+
+    if (type === 'LED_COLOR') {
+      const code = times !== undefined ? times : 2;
+      const colorDef = LED_COLORS.find((c) => c.code === code) || LED_COLORS[2];
+      return (
+        <div className="relative flex items-center justify-center">
+          <LedBulbGraphic
+            swatch={colorDef.swatch}
+            isOff={colorDef.code === 0x00}
+            className="w-11 h-11 drop-shadow-sm"
+          />
+        </div>
+      );
+    }
+
+    return null;
+  };
+
+  const customContent = renderCustomContent();
 
   return (
     <div
@@ -120,7 +214,9 @@ export function VisualBlock({ type, isActive, onClick, className, times, text, i
 
       {/* Content Layer (Icon) */}
       <div className="relative z-10 flex items-center justify-center w-full h-full pr-1.5">
-        {iconSrc ? (
+        {customContent ? (
+          customContent
+        ) : iconSrc ? (
           <div className="relative">
             <img
               src={iconSrc}

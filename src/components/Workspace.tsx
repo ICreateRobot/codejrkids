@@ -1,6 +1,7 @@
 import React from 'react';
-import { Stack, BLOCK_DEFS } from '../blocks';
+import { Stack, isTriggerBlock } from '../blocks';
 import { WorkspaceBlock } from './WorkspaceBlock';
+import { KeypadMode } from './KidKeypad';
 
 interface Character {
   id: string;
@@ -15,7 +16,7 @@ interface WorkspaceProps {
   onTimesChange: (id: string, times: number) => void;
   onTextChange?: (id: string, text: string) => void;
   onOpenKeypad?: (
-    mode: 'number' | 'text' | 'speed' | 'character' | 'message_color' | 'scene' | 'sound_effect',
+    mode: KeypadMode,
     title: string,
     initialValue: string,
     onConfirm: (val: string) => void,
@@ -55,7 +56,7 @@ export function Workspace({
       )}
       
       {stacks.map((stack) => {
-        const startsWithTrigger = stack.blocks.length > 0 && ['START_FLAG', 'START_TOUCH', 'START_BUMP', 'START_GET_MESSAGE'].includes(stack.blocks[0].type);
+        const startsWithTrigger = stack.blocks.length > 0 && isTriggerBlock(stack.blocks[0].type);
         return (
           <div 
              key={stack.id} 

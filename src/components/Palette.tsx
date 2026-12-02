@@ -41,7 +41,16 @@ const BLOCK_ENGLISH_NAMES: Record<BlockType, string> = {
   REPEAT: 'Repeat',
   REPEAT_FOREVER: 'Repeat Forever',
   END: 'End',
-  GOTO_PAGE: 'Go to Page'
+  GOTO_PAGE: 'Go to Page',
+  TILT_BACK: 'Tilt Sensor (0x02)',
+  DIS_SENSOR: 'Photoelectric Sensor (0x01)',
+  START_VOICE: 'Voice Command (0x04)',
+  START_BUTTON: 'Physical Button (K1/K2)',
+  MOTOR_SPEED: 'Dual Motors (M1 & M2)',
+  MOTOR_M1: 'Motor 1 (M1)',
+  MOTOR_M2: 'Motor 2 (M2)',
+  MOTOR_STOP: 'Stop Motors',
+  LED_COLOR: 'Button LED Color'
 };
 
 const getBubbleStyle = (category: string) => {
@@ -56,6 +65,8 @@ const getBubbleStyle = (category: string) => {
       return 'bg-[#f0fdf4] text-[#15803d] border-[#bbf7d0] shadow-green-100/40';
     case 'CONTROL':
       return 'bg-[#fff7ed] text-[#c2410c] border-[#fed7aa] shadow-orange-100/40';
+    case 'MOTOR':
+      return 'bg-[#e6fcf5] text-[#087f5b] border-[#96f2d7] shadow-emerald-100/40';
     case 'END':
       return 'bg-[#fff5f5] text-[#b91c1c] border-[#fecaca] shadow-red-100/40';
     default:
@@ -75,6 +86,8 @@ const getTooltipColorClasses = (category: BlockCategory): string => {
       return 'bg-[#27ae60] border-[#1e8449] text-white';
     case 'CONTROL':
       return 'bg-[#e67e22] border-[#b05d11] text-white';
+    case 'MOTOR':
+      return 'bg-[#0ca678] border-[#087f5b] text-white';
     case 'END':
       return 'bg-[#e74c3c] border-[#c0392b] text-white';
     default:
@@ -111,7 +124,7 @@ export function Palette({ onDragStart, onRecordClick, onDeleteRecording, recordi
       bgColor: 'bg-[#fff4cc]', 
       activeIcon: '/icons/categories/StartOn.svg', 
       inactiveIcon: '/icons/categories/StartOff.svg', 
-      blocks: ['START_FLAG', 'START_TOUCH', 'START_BUMP', 'START_GET_MESSAGE', 'SEND_MESSAGE','TILT_BACK'] 
+      blocks: ['START_FLAG', 'START_TOUCH', 'START_BUMP', 'START_GET_MESSAGE', 'SEND_MESSAGE', 'TILT_BACK', 'DIS_SENSOR', 'START_VOICE', 'START_BUTTON'] 
     },
     { 
       name: 'MOTION', 
@@ -143,10 +156,10 @@ export function Palette({ onDragStart, onRecordClick, onDeleteRecording, recordi
     },
     { 
       name: 'MOTOR', 
-      bgColor: 'bg-[#ffe6e6]', 
+      bgColor: 'bg-[#e6fcf5]', 
       activeIcon: '/icons/categories/RobotOn.svg', 
       inactiveIcon: '/icons/categories/RobotOff.svg', 
-      blocks: ['MOTOR_SPEED'] 
+      blocks: ['MOTOR_SPEED', 'MOTOR_M1', 'MOTOR_M2', 'MOTOR_STOP', 'LED_COLOR'] 
     },
     { 
       name: 'END', 

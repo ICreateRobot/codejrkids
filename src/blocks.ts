@@ -3,7 +3,10 @@ export const TRIGGER_BLOCK_TYPES: BlockType[] = [//定义帽子块，不允许�
   'START_TOUCH',
   'START_BUMP',
   'START_GET_MESSAGE',
-  'TILT_BACK'
+  'TILT_BACK',
+  'DIS_SENSOR',
+  'START_VOICE',
+  'START_BUTTON'
 ];
 
 export const isTriggerBlock = (type: BlockType): boolean => TRIGGER_BLOCK_TYPES.includes(type);
@@ -26,6 +29,8 @@ export type BlockType =
   | 'SEND_MESSAGE'
   | 'TILT_BACK'
   | 'DIS_SENSOR'
+  | 'START_VOICE'
+  | 'START_BUTTON'
   | 'MOVE_RIGHT'
   | 'MOVE_LEFT'
   | 'MOVE_UP'
@@ -49,7 +54,11 @@ export type BlockType =
   | 'REPEAT_FOREVER'
   | 'END'
   | 'GOTO_PAGE'
-  |  'MOTOR_SPEED';
+  | 'MOTOR_SPEED'
+  | 'MOTOR_M1'
+  | 'MOTOR_M2'
+  | 'MOTOR_STOP'
+  | 'LED_COLOR';
 
 export interface BlockDef {
   type: BlockType;
@@ -58,6 +67,7 @@ export interface BlockDef {
   textColor: string;
   icon: string;
 }
+
 //模块定义
 export const BLOCK_DEFS: Record<BlockType, BlockDef> = {
   // EVENTS (Yellow)
@@ -67,7 +77,9 @@ export const BLOCK_DEFS: Record<BlockType, BlockDef> = {
   START_GET_MESSAGE: { type: 'START_GET_MESSAGE', category: 'EVENTS', color: 'bg-[#ffc600]', textColor: 'text-[#ffc600]', icon: '/icons/LetterGet_Orange.svg' },
   SEND_MESSAGE: { type: 'SEND_MESSAGE', category: 'EVENTS', color: 'bg-[#ffc600]', textColor: 'text-[#ffc600]', icon: '/icons/LetterSend_Orange.svg' },
   TILT_BACK: { type: 'TILT_BACK', category: 'EVENTS', color: 'bg-[#ffc600]', textColor: 'text-[#ffc600]', icon: '/icons/tilt-b.svg' },
-  DIS_SENSOR: { type: 'DIS_SENSOR', category: 'EVENTS', color: 'bg-[#ffc600]', textColor: 'text-[#ffc600]', icon: '/icons/light.svg' },
+  DIS_SENSOR: { type: 'DIS_SENSOR', category: 'EVENTS', color: 'bg-[#ffc600]', textColor: 'text-[#ffc600]', icon: '/icons/light-n.svg' },
+  START_VOICE: { type: 'START_VOICE', category: 'EVENTS', color: 'bg-[#ffc600]', textColor: 'text-[#ffc600]', icon: '' },
+  START_BUTTON: { type: 'START_BUTTON', category: 'EVENTS', color: 'bg-[#ffc600]', textColor: 'text-[#ffc600]', icon: '' },
 
   // MOTION (Blue)
   MOVE_RIGHT: { type: 'MOVE_RIGHT', category: 'MOTION', color: 'bg-[#3373cc]', textColor: 'text-[#3373cc]', icon: '/icons/Foward.svg' },
@@ -102,8 +114,12 @@ export const BLOCK_DEFS: Record<BlockType, BlockDef> = {
   END: { type: 'END', category: 'END', color: 'bg-[#ff4d4d]', textColor: 'text-[#ff4d4d]', icon: '' },
   GOTO_PAGE: { type: 'GOTO_PAGE', category: 'END', color: 'bg-[#ff4d4d]', textColor: 'text-[#ff4d4d]', icon: '' },
 
-  //TEST
-  MOTOR_SPEED: { type: 'MOTOR_SPEED', category: 'MOTOR', color: 'bg-[#00ff00]', textColor: 'text-[#3373cc]', icon: '/icons/motor-speed.svg' },
+  // MOTOR / ROBOT HARDWARE (Teal)
+  MOTOR_SPEED: { type: 'MOTOR_SPEED', category: 'MOTOR', color: 'bg-[#0ca678]', textColor: 'text-[#0ca678]', icon: '/icons/motor-speed.svg' },
+  MOTOR_M1: { type: 'MOTOR_M1', category: 'MOTOR', color: 'bg-[#0ca678]', textColor: 'text-[#0ca678]', icon: '/icons/motor-speed.svg' },
+  MOTOR_M2: { type: 'MOTOR_M2', category: 'MOTOR', color: 'bg-[#0ca678]', textColor: 'text-[#0ca678]', icon: '/icons/motor-speed.svg' },
+  MOTOR_STOP: { type: 'MOTOR_STOP', category: 'MOTOR', color: 'bg-[#0ca678]', textColor: 'text-[#0ca678]', icon: '' },
+  LED_COLOR: { type: 'LED_COLOR', category: 'MOTOR', color: 'bg-[#0ca678]', textColor: 'text-[#0ca678]', icon: '' },
 };
 
 export interface BlockInstance {

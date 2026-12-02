@@ -21,6 +21,7 @@ import { VideoHelpModal } from './components/VideoHelpModal';
 import { VideoAdminModal } from './components/VideoAdminModal';
 import { ProjectStorageModal } from './components/ProjectStorageModal';
 import { AboutModal } from './components/AboutModal';
+import { HardwareModal } from './components/HardwareModal';
 import { cn } from './lib/utils';
 import { BlockType, BlockInstance, Stack, isTriggerBlock } from './blocks';
 import { DragState } from './dragState';
@@ -28,6 +29,15 @@ import { detachBlock, attachBlock, cloneBlocks, sanitizeStacks } from './workspa
 import { getAssetUrl } from './utils/assets';
 import { playSoundEffect } from './utils/soundEffects';
 import { trackPageVisit, trackGreenFlagRun, trackProjectSave } from './lib/analytics';
+import {
+  icqbotController,
+  IcqbotSnapshot,
+  IcqbotSensorEvent,
+  TILT_OPTIONS,
+  PHOTO_OPTIONS,
+  parseSingleMotorParam,
+  parseDualMotorParam,
+} from './lib/icqbotProtocol';
 
 const INITIAL_SPRITE_STATE = {
   x: 11,
@@ -89,9 +99,19 @@ export default function App() {
     trackPageVisit();
   }, []);
   const [activeSceneId, setActiveSceneId] = useState('scene-1');
+  const activeSceneIdRef = useRef(activeSceneId);
+  useEffect(() => {
+    activeSceneIdRef.current = activeSceneId;
+  }, [activeSceneId]);
+  const [isHardwareModalOpen, setIsHardwareModalOpen] = useState(false);
+  const [hwSnapshot, setHwSnapshot] = useState<IcqbotSnapshot>(() => icqbotController.getSnapshot());
   const [isBackgroundGalleryOpen, setIsBackgroundGalleryOpen] = useState(false);
   const [isPresentationMode, setIsPresentationMode] = useState(false);
   const [activeCharacterId, setActiveCharacterId] = useState('char-1');
+  const activeCharacterIdRef = useRef(activeCharacterId);
+  useEffect(() => {
+    activeCharacterIdRef.current = activeCharacterId;
+  }, [activeCharacterId]);
   const [showGrid, setShowGrid] = useState(false);
   const [windowSize, setWindowSize] = useState({ 
     width: typeof window !== 'undefined' ? window.innerWidth : 1024, 
@@ -169,6 +189,7 @@ export default function App() {
     setActiveBlockId(null);
     activeRunsCountRef.current = 0;
     runningStacksRef.current.clear();
+    void icqbotController.resetAllOutputs();
     setSpriteStates(prev => {
       const next = { ...prev };
       Object.keys(next).forEach(key => {
@@ -190,8 +211,9 @@ export default function App() {
   };
 
   const setCharacters = (updater: React.SetStateAction<{ id: string; name: string; spriteUrl: string; shapes?: Shape[] }[]>) => {
+    const targetSceneId = activeSceneIdRef.current;
     updateScenes(prev => prev.map(s => {
-      if (s.id === activeSceneId) {
+      if (s.id === targetSceneId) {
         const currentChars = s.characters || [];
         const nextChars = typeof updater === 'function' ? (updater as any)(currentChars) : updater;
         return { ...s, characters: nextChars };
@@ -201,8 +223,9 @@ export default function App() {
   };
 
   const setSpriteStates = (updater: React.SetStateAction<Record<string, typeof INITIAL_SPRITE_STATE>>) => {
+    const targetSceneId = activeSceneIdRef.current;
     updateScenes(prev => prev.map(s => {
-      if (s.id === activeSceneId) {
+      if (s.id === targetSceneId) {
         const currentStates = s.spriteStates || {};
         const nextStates = typeof updater === 'function' ? (updater as any)(currentStates) : updater;
         return { ...s, spriteStates: nextStates };
@@ -467,6 +490,10 @@ export default function App() {
     }
   };
   const [recordings, setRecordings] = useState<Record<number, string>>({});
+  const recordingsRef = useRef(recordings);
+  useEffect(() => {
+    recordingsRef.current = recordings;
+  }, [recordings]);
   const [editingCharacterId, setEditingCharacterId] = useState<string | null>(null);
   const [editingBackground, setEditingBackground] = useState<{ name: string; url: string; shapes?: Shape[] } | null>(null);
   
@@ -504,15 +531,21 @@ export default function App() {
   };
   
   const stacks = activeScene?.characterStacks?.[activeCharacterId] || activeScene?.stacks || [];
+  const stacksRef = useRef(stacks);
+  stacksRef.current = stacks;
+  const charactersRef = useRef(characters);
+  charactersRef.current = characters;
 
   const setStacks = (action: React.SetStateAction<Stack[]>) => {
+    const targetSceneId = activeSceneIdRef.current;
+    const targetCharId = activeCharacterIdRef.current;
     updateScenes(prev => prev.map(s => {
-      if (s.id === activeSceneId) {
-        const currentStacks = s.characterStacks?.[activeCharacterId] || s.stacks || [];
+      if (s.id === targetSceneId) {
+        const currentStacks = s.characterStacks?.[targetCharId] || s.stacks || [];
         const nextStacks = typeof action === 'function' ? (action as any)(currentStacks) : action;
         const nextCharacterStacks = {
           ...(s.characterStacks || {}),
-          [activeCharacterId]: nextStacks
+          [targetCharId]: nextStacks
         };
         return { 
           ...s, 
@@ -588,34 +621,58 @@ export default function App() {
 
   // --- Drag and Drop State ---
   const [dragState, setDragState] = useState<DragState | null>(null);
+  const dragStateRef = useRef<DragState | null>(null);
+  const setDragStateSync = useCallback((next: DragState | null) => {
+    dragStateRef.current = next;
+    setDragState(next);
+  }, []);
   const snapTargetRef = useRef<{ containerId: string; afterId: string } | null>(null);
 
-  useEffect(() => {
-    const handlePointerMove = (e: PointerEvent) => {
-      if (!dragState?.isDragging) return;
-      
-      setDragState(prev => prev ? { ...prev, currentX: e.clientX, currentY: e.clientY } : null);
+  const saveToUndoRef = useRef(saveToUndo);
+  saveToUndoRef.current = saveToUndo;
+  const setStacksRef = useRef(setStacks);
+  setStacksRef.current = setStacks;
+  const updateScenesRef = useRef(updateScenes);
+  updateScenesRef.current = updateScenes;
+  const playConnectSoundRef = useRef(playConnectSound);
+  playConnectSoundRef.current = playConnectSound;
 
-      // Find snap target
+  useEffect(() => {
+    const clearDropHighlights = () => {
       document.querySelectorAll('.block-socket').forEach(el => el.classList.remove('bg-yellow-400', 'opacity-50'));
       document.querySelectorAll('.character-drop-target').forEach(el => el.classList.remove('ring-4', 'ring-[#E5C470]', 'scale-105'));
       document.querySelectorAll('.scene-drop-target').forEach(el => el.classList.remove('ring-4', 'ring-[#E5C470]', 'ring-emerald-500', 'shadow-[0_0_20px_rgba(16,185,129,0.8)]', 'scale-105'));
+    };
+
+    const handlePointerMove = (e: PointerEvent) => {
+      const currentDrag = dragStateRef.current;
+      if (!currentDrag?.isDragging) return;
+      
+      const nextDrag = { ...currentDrag, currentX: e.clientX, currentY: e.clientY };
+      dragStateRef.current = nextDrag;
+      setDragState(nextDrag);
+
+      const curCharId = activeCharacterIdRef.current;
+      const curSceneId = activeSceneIdRef.current;
+
+      // Find snap target
+      clearDropHighlights();
       snapTargetRef.current = null;
 
       const elementAtPoint = document.elementFromPoint(e.clientX, e.clientY);
       const characterElement = elementAtPoint?.closest('.character-drop-target');
-      if (characterElement && characterElement.getAttribute('data-character-id') !== activeCharacterId && dragState.source !== 'CHARACTER') {
+      if (characterElement && characterElement.getAttribute('data-character-id') !== curCharId && currentDrag.source !== 'CHARACTER') {
         characterElement.classList.add('ring-4', 'ring-[#E5C470]', 'scale-105');
       }
 
       const sceneElement = elementAtPoint?.closest('.scene-drop-target');
-      if (sceneElement && sceneElement.getAttribute('data-scene-id') !== activeSceneId && dragState.source === 'CHARACTER') {
+      if (sceneElement && sceneElement.getAttribute('data-scene-id') !== curSceneId && currentDrag.source === 'CHARACTER') {
         sceneElement.classList.add('ring-4', 'ring-emerald-500', 'shadow-[0_0_20px_rgba(16,185,129,0.8)]', 'scale-105');
       }
 
-      const isDraggingTrigger = dragState.source === 'PALETTE' 
-        ? Boolean(dragState.blockType && isTriggerBlock(dragState.blockType))
-        : Boolean(dragState.blocks && dragState.blocks.length > 0 && isTriggerBlock(dragState.blocks[0].type));
+      const isDraggingTrigger = currentDrag.source === 'PALETTE' 
+        ? Boolean(currentDrag.blockType && isTriggerBlock(currentDrag.blockType))
+        : Boolean(currentDrag.blocks && currentDrag.blocks.length > 0 && isTriggerBlock(currentDrag.blocks[0].type));
 
       if (!isDraggingTrigger) {
         const sockets = document.querySelectorAll('.block-socket');
@@ -627,23 +684,18 @@ export default function App() {
           if (containerId === 'preview') return; // Ignore sockets belonging to the dragging preview
 
           const rect = socket.getBoundingClientRect();
-          // Socket center
           const sx = rect.left + rect.width / 2;
           const sy = rect.top + rect.height / 2;
           
-          // Use the connection point of the dragged block for snapping
-          // ScratchJr blocks connect at the left side (peg)
-          const blockLeft = e.clientX - (dragState.offsetX || 0);
-          const blockTop = e.clientY - (dragState.offsetY || 0);
+          const blockLeft = e.clientX - (currentDrag.offsetX || 0);
+          const blockTop = e.clientY - (currentDrag.offsetY || 0);
           
-          const px = blockLeft + 10; // Offset slightly to account for the peg shape
-          const py = blockTop + 32;  // Vertical center of the block (height is 64px)
+          const px = blockLeft + 10;
+          const py = blockTop + 32;
 
           const dx = Math.abs(sx - px);
           const dy = Math.abs(sy - py);
 
-          // Snapping only occurs if the block is vertically close to the row (dy < 40px)
-          // and horizontally reasonably close (dx < 80px)
           if (dy < 40 && dx < 80) {
             const dist = Math.hypot(dx, dy);
             if (dist < minDistance) {
@@ -664,14 +716,19 @@ export default function App() {
     };
 
     const handlePointerUp = (e: PointerEvent) => {
-      if (!dragState?.isDragging) return;
+      const currentDrag = dragStateRef.current;
+      if (!currentDrag?.isDragging) return;
 
-      document.querySelectorAll('.block-socket').forEach(el => el.classList.remove('bg-yellow-400', 'opacity-50'));
-      document.querySelectorAll('.character-drop-target').forEach(el => el.classList.remove('ring-4', 'ring-[#E5C470]', 'scale-105'));
-      document.querySelectorAll('.scene-drop-target').forEach(el => el.classList.remove('ring-4', 'ring-[#E5C470]', 'ring-emerald-500', 'shadow-[0_0_20px_rgba(16,185,129,0.8)]', 'scale-105'));
+      clearDropHighlights();
       
       const target = snapTargetRef.current;
       const workspaceRect = workspaceRef.current?.getBoundingClientRect();
+      const curCharId = activeCharacterIdRef.current;
+      const curSceneId = activeSceneIdRef.current;
+      const curScenes = scenesRef.current;
+      const curScene = curScenes.find(s => s.id === curSceneId) || curScenes[0];
+      const curChars = curScene?.characters || charactersRef.current;
+      const curStacks = stacksRef.current;
 
       // Check if dropping over a character in the sidebar for copying
       const elementAtPoint = document.elementFromPoint(e.clientX, e.clientY);
@@ -682,25 +739,24 @@ export default function App() {
       const sceneElement = elementAtPoint?.closest('.scene-drop-target');
       const targetSceneId = sceneElement?.getAttribute('data-scene-id');
 
-      if (dragState.source === 'CHARACTER') {
-        const wasCharClick = Math.abs(e.clientX - dragState.startX) < 5 && 
-                             Math.abs(e.clientY - dragState.startY) < 5;
-        
-        if (wasCharClick) {
-          setDragState(null);
+      const isClickDistance =
+        Math.abs(e.clientX - currentDrag.startX) < 8 &&
+        Math.abs(e.clientY - currentDrag.startY) < 8;
+
+      if (currentDrag.source === 'CHARACTER') {
+        if (isClickDistance) {
+          setDragStateSync(null);
           return;
         }
 
-        if (targetSceneId && targetSceneId !== activeSceneId) {
-          // SCRATCH JR STYLE COPY: Character with its code to another scene
-          const charToCopy = characters.find(c => c.id === dragState.characterId);
+        if (targetSceneId && targetSceneId !== curSceneId) {
+          const charToCopy = curChars.find(c => c.id === currentDrag.characterId);
           if (charToCopy) {
             const newCharId = `char-${Date.now()}`;
             const newChar = { ...charToCopy, id: newCharId };
             
-            // Clone all stacks for this character from current scene
-            const characterStacks = activeScene?.characterStacks || {};
-            const charStacksToCopy = characterStacks[dragState.characterId!] || [];
+            const characterStacks = curScene?.characterStacks || {};
+            const charStacksToCopy = characterStacks[currentDrag.characterId!] || [];
             
             const clonedStacks = charStacksToCopy.map(s => ({
               ...s,
@@ -708,7 +764,7 @@ export default function App() {
               blocks: cloneBlocks(s.blocks)
             }));
 
-            updateScenes(prev => prev.map(s => {
+            updateScenesRef.current(prev => prev.map(s => {
               if (s.id === targetSceneId) {
                 const updatedCharacters = [...(s.characters || []), newChar];
                 const updatedStacks = { 
@@ -726,62 +782,80 @@ export default function App() {
           }
         }
         
-        setDragState(null);
+        setDragStateSync(null);
         return;
       }
 
       let finalBlocks: BlockInstance[] = [];
-      const wasClick = dragState.source === 'WORKSPACE' && 
-                       Math.abs(e.clientX - dragState.startX) < 5 && 
-                       Math.abs(e.clientY - dragState.startY) < 5;
+      const wasClick = currentDrag.source === 'WORKSPACE' && isClickDistance;
+      const wasPaletteClick = currentDrag.source === 'PALETTE' && isClickDistance;
 
-      if (dragState.source === 'PALETTE' && dragState.blockType) {
+      if (currentDrag.source === 'PALETTE' && currentDrag.blockType) {
         const newBlock: BlockInstance = {
           id: `block-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
-          type: dragState.blockType,
+          type: currentDrag.blockType,
         };
-        //模块的默认值
-        if (dragState.times !== undefined) {
-          newBlock.times = dragState.times;
-        } else if (['MOVE_RIGHT', 'MOVE_LEFT', 'MOVE_UP', 'MOVE_DOWN', 'TURN_RIGHT', 'TURN_LEFT', 'GROW', 'SHRINK'].includes(dragState.blockType)) {
+        if (currentDrag.times !== undefined) {
+          newBlock.times = currentDrag.times;
+        } else if (['MOVE_RIGHT', 'MOVE_LEFT', 'MOVE_UP', 'MOVE_DOWN', 'TURN_RIGHT', 'TURN_LEFT', 'GROW', 'SHRINK'].includes(currentDrag.blockType)) {
           newBlock.times = 1;
-        } else if (dragState.blockType === 'HOP') {
+        } else if (currentDrag.blockType === 'HOP') {
           newBlock.times = 2;
-        } else if (dragState.blockType === 'WAIT') {
+        } else if (currentDrag.blockType === 'WAIT') {
           newBlock.times = 10;
-        } else if (dragState.blockType === 'SET_SPEED') {
+        } else if (currentDrag.blockType === 'SET_SPEED') {
           newBlock.times = 2;
-        } else if (dragState.blockType === 'SAY') {
+        } else if (currentDrag.blockType === 'SAY') {
           newBlock.text = 'Hello!';
-        } else if (dragState.blockType === 'REPEAT') {
+        } else if (currentDrag.blockType === 'REPEAT') {
           newBlock.times = 4;
           newBlock.children = [];
-        } else if (dragState.blockType === 'GOTO_PAGE') {
+        } else if (currentDrag.blockType === 'GOTO_PAGE') {
           newBlock.times = 2;
-        } else if (['START_GET_MESSAGE', 'SEND_MESSAGE'].includes(dragState.blockType)) {
+        } else if (['START_GET_MESSAGE', 'SEND_MESSAGE'].includes(currentDrag.blockType)) {
           newBlock.text = 'orange';
-        } else if (dragState.blockType === 'POP') {
+        } else if (currentDrag.blockType === 'POP') {
           newBlock.text = 'pop';
-        } else if (dragState.blockType === 'TILT_BACK') {
+        } else if (currentDrag.blockType === 'TILT_BACK') {
           newBlock.text = 'option_1';
+        } else if (currentDrag.blockType === 'DIS_SENSOR') {
+          newBlock.text = 'near';
+        } else if (currentDrag.blockType === 'START_VOICE') {
+          newBlock.text = '0x24';
+        } else if (currentDrag.blockType === 'START_BUTTON') {
+          newBlock.text = '1:0';
+        } else if (currentDrag.blockType === 'MOTOR_M1' || currentDrag.blockType === 'MOTOR_M2') {
+          newBlock.text = '1:180';
+        } else if (currentDrag.blockType === 'MOTOR_SPEED') {
+          newBlock.text = '1:150:1:150';
+        } else if (currentDrag.blockType === 'LED_COLOR') {
+          newBlock.times = 2;
         }
         finalBlocks = [newBlock];
-      } else if (dragState.source === 'WORKSPACE' && dragState.blocks) {
-        finalBlocks = dragState.blocks;
+      } else if (currentDrag.source === 'WORKSPACE' && currentDrag.blocks) {
+        finalBlocks = currentDrag.blocks;
       }
 
-      if (targetCharId && targetCharId !== activeCharacterId && finalBlocks.length > 0) {
-        // SCRATCH JR STYLE COPY: Drop on another character
+      if (wasPaletteClick) {
+        setDragStateSync(null);
+        snapTargetRef.current = null;
+        if (finalBlocks.length > 0 && curCharId && !isTriggerBlock(finalBlocks[0].type)) {
+          void runTrackedRef.current(finalBlocks, curCharId);
+        }
+        return;
+      }
+
+      if (targetCharId && targetCharId !== curCharId && finalBlocks.length > 0) {
         const clonedBlocks = cloneBlocks(finalBlocks);
         const newStack: Stack = {
           id: `stack-${Date.now()}`,
-          x: 20, // Default position in new character's workspace
+          x: 20,
           y: 20,
           blocks: clonedBlocks
         };
 
-        updateScenes(prev => prev.map(s => {
-          if (s.id === activeSceneId) {
+        updateScenesRef.current(prev => prev.map(s => {
+          if (s.id === curSceneId) {
             const charStacks = s.characterStacks || {};
             return {
               ...s,
@@ -794,69 +868,86 @@ export default function App() {
           return s;
         }));
 
-        // Restore original stacks for current character if it was a workspace drag
-        if (dragState.source === 'WORKSPACE' && dragState.originalStacks) {
-          setStacks(dragState.originalStacks);
+        if (currentDrag.source === 'WORKSPACE' && currentDrag.originalStacks) {
+          setStacksRef.current(currentDrag.originalStacks);
         }
         
-        setDragState(null);
+        setDragStateSync(null);
         snapTargetRef.current = null;
         return;
       }
 
-      if (wasClick && dragState.originalStacks) {
-        setStacks(dragState.originalStacks);
-        const originalStack = dragState.originalStacks.find(s => s.id === dragState.stackId);
-        if (originalStack && activeCharacterId) {
-          runTracked(originalStack.blocks, activeCharacterId);
-        }
-        setDragState(null);
+      if (wasClick && currentDrag.originalStacks) {
+        setStacksRef.current(currentDrag.originalStacks);
+        const originalStack = currentDrag.originalStacks.find(s => s.id === currentDrag.stackId);
+        setDragStateSync(null);
         snapTargetRef.current = null;
+        if (originalStack && curCharId) {
+          const clickedBlock = currentDrag.blocks?.[0];
+          const isDirectHardwareCmd =
+            clickedBlock &&
+            ['MOTOR_M1', 'MOTOR_M2', 'MOTOR_SPEED', 'MOTOR_STOP', 'LED_COLOR'].includes(clickedBlock.type) &&
+            originalStack.blocks[0]?.id !== currentDrag.blockId;
+          if (isDirectHardwareCmd) {
+            void runTrackedRef.current([clickedBlock], curCharId);
+          } else {
+            void runTrackedRef.current(originalStack.blocks, curCharId);
+          }
+        }
         return;
       }
 
       // Save history for Undo before applying changes
-      if (dragState.source === 'PALETTE') {
-        saveToUndo(stacks);
-      } else if (dragState.source === 'WORKSPACE') {
-        saveToUndo(dragState.originalStacks || stacks);
+      if (currentDrag.source === 'PALETTE') {
+        saveToUndoRef.current(curStacks);
+      } else if (currentDrag.source === 'WORKSPACE') {
+        saveToUndoRef.current(currentDrag.originalStacks || curStacks);
       }
 
       if (finalBlocks.length > 0) {
         if (target) {
-          setStacks(prev => attachBlock(prev, target.containerId, target.afterId, finalBlocks));
-          playConnectSound();
+          setStacksRef.current(prev => attachBlock(prev, target.containerId, target.afterId, finalBlocks));
+          playConnectSoundRef.current();
         } else if (workspaceRect) {
-          // Drop on workspace background
-          const x = e.clientX - workspaceRect.left - dragState.offsetX;
-          const y = e.clientY - workspaceRect.top - dragState.offsetY;
-          
-          // Only drop if within workspace bounds (mostly)
-          if (x > -100 && y > -100 && x < workspaceRect.width && y < workspaceRect.height) {
+          const x = e.clientX - workspaceRect.left - currentDrag.offsetX;
+          const y = e.clientY - workspaceRect.top - currentDrag.offsetY;
+          const minTop = currentDrag.source === 'PALETTE' ? -15 : -100;
+          if (x > -100 && y > minTop && x < workspaceRect.width && y < workspaceRect.height) {
             const newStack: Stack = {
               id: `stack-${Date.now()}`,
               x: Math.max(0, x),
               y: Math.max(0, y),
               blocks: finalBlocks
             };
-            setStacks(prev => [...prev, newStack]);
+            setStacksRef.current(prev => [...prev, newStack]);
           }
         }
       }
 
-      setDragState(null);
+      setDragStateSync(null);
       snapTargetRef.current = null;
     };
 
-    if (dragState?.isDragging) {
-      window.addEventListener('pointermove', handlePointerMove);
-      window.addEventListener('pointerup', handlePointerUp);
-    }
+    const handlePointerCancel = () => {
+      const currentDrag = dragStateRef.current;
+      if (!currentDrag?.isDragging) return;
+      clearDropHighlights();
+      if (currentDrag.source === 'WORKSPACE' && currentDrag.originalStacks) {
+        setStacksRef.current(currentDrag.originalStacks);
+      }
+      setDragStateSync(null);
+      snapTargetRef.current = null;
+    };
+
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', handlePointerUp);
+    window.addEventListener('pointercancel', handlePointerCancel);
     return () => {
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('pointercancel', handlePointerCancel);
     };
-  }, [dragState]);
+  }, [setDragStateSync]);
   
   useEffect(() => {
     if (autoPlayNextSceneRef.current === activeSceneId) {
@@ -878,7 +969,8 @@ export default function App() {
   }, [activeSceneId, scenes, activeCharacterId]);
 
   const handlePaletteDragStart = (e: React.PointerEvent, type: BlockType, times?: number) => {
-    setDragState({
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    setDragStateSync({
       isDragging: true,
       source: 'PALETTE',
       blockType: type,
@@ -893,8 +985,8 @@ export default function App() {
   };
 
   const handleCharacterDragStart = (e: React.PointerEvent, characterId: string) => {
-    // Start drag from the sprite image or card center
-    setDragState({
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    setDragStateSync({
       isDragging: true,
       source: 'CHARACTER',
       characterId,
@@ -943,31 +1035,25 @@ export default function App() {
   };
 
   const handleWorkspaceDragStart = (e: React.PointerEvent, stackId: string, blockId: string) => {
-    // We need to find the block's current client rect to get the exact offset!
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
     const target = e.currentTarget as HTMLElement;
     const rect = target.getBoundingClientRect();
-    
-    setStacks(prev => {
-      const { newStacks, detachedBlocks } = detachBlock(prev, stackId, blockId);
-      
-      setTimeout(() => {
-        setDragState({
-          isDragging: true,
-          source: 'WORKSPACE',
-          stackId,
-          blockId,
-          blocks: detachedBlocks,
-          startX: e.clientX,
-          startY: e.clientY,
-          currentX: e.clientX,
-          currentY: e.clientY,
-          offsetX: e.clientX - rect.left,
-          offsetY: e.clientY - rect.top,
-          originalStacks: prev
-        });
-      }, 0);
-      
-      return newStacks;
+    const currentStacks = stacksRef.current;
+    const { newStacks, detachedBlocks } = detachBlock(currentStacks, stackId, blockId);
+    setStacks(newStacks);
+    setDragStateSync({
+      isDragging: true,
+      source: 'WORKSPACE',
+      stackId,
+      blockId,
+      blocks: detachedBlocks,
+      startX: e.clientX,
+      startY: e.clientY,
+      currentX: e.clientX,
+      currentY: e.clientY,
+      offsetX: e.clientX - rect.left,
+      offsetY: e.clientY - rect.top,
+      originalStacks: currentStacks
     });
   };
 
@@ -1182,7 +1268,7 @@ export default function App() {
   };
 
   const checkForCollisions = (movingCharId: string) => {
-    const activeScene = scenesRef.current.find(s => s.id === activeSceneId);
+    const activeScene = scenesRef.current.find(s => s.id === activeSceneIdRef.current);
     if (!activeScene || !activeScene.spriteStates) return;
 
     const movingCharState = activeScene.spriteStates[movingCharId];
@@ -1209,11 +1295,10 @@ export default function App() {
   const runBlocks = async (blockList: BlockInstance[], charId: string = activeCharacterId, isForever: boolean = false) => {
     if (!blockList || blockList.length === 0 || isCharStopped(charId)) return;
 
-    const triggerBlockTypes = ['START_FLAG', 'START_TOUCH', 'START_BUMP', 'START_GET_MESSAGE'];
     let executableBlocks = blockList;
     const firstBlock = blockList[0];
 
-    if (firstBlock && triggerBlockTypes.includes(firstBlock.type)) {
+    if (firstBlock && isTriggerBlock(firstBlock.type)) {
       addActiveBlockId(firstBlock.id);
       await new Promise(r => setTimeout(r, 60));
       removeActiveBlockId(firstBlock.id);
@@ -1250,7 +1335,7 @@ export default function App() {
       addActiveBlockId(block.id);
       
       // Get the character's specific speed
-      const charState = (scenesRef.current.find(s => s.id === activeSceneId)?.spriteStates?.[charId]) || INITIAL_SPRITE_STATE;
+      const charState = (scenesRef.current.find(s => s.id === activeSceneIdRef.current)?.spriteStates?.[charId]) || INITIAL_SPRITE_STATE;
       const charDelay = charState.speedDelay !== undefined ? charState.speedDelay : 100;
       const GAP_COMPENSATION = 20; // ms
 
@@ -1402,7 +1487,7 @@ export default function App() {
         }
         case 'PLAY_RECORDED': {
           const recordingId = block.times !== undefined ? block.times : 1;
-          const url = recordings[recordingId];
+          const url = recordingsRef.current[recordingId];
           if (url) {
             try {
               const audio = new Audio(url);
@@ -1480,7 +1565,7 @@ export default function App() {
         case 'GOTO_PAGE': {
           const targetIndex = block.times !== undefined ? block.times : 2;
           const targetSceneIndex = targetIndex - 1;
-          const targetScene = scenes[targetSceneIndex];
+          const targetScene = scenesRef.current[targetSceneIndex];
           if (targetScene) {
             autoPlayNextSceneRef.current = targetScene.id;
             shouldStopRef.current = true;
@@ -1490,9 +1575,34 @@ export default function App() {
           break;
         }
         case 'TILT_BACK':
-          console.log('倾斜传感器')
-          console.log(block)
+        case 'DIS_SENSOR':
+        case 'START_VOICE':
+        case 'START_BUTTON':
           break;
+        case 'MOTOR_M1': {
+          const { dir, speed } = parseSingleMotorParam(block.text, block.times);
+          await icqbotController.setMotor1(dir, speed);
+          break;
+        }
+        case 'MOTOR_M2': {
+          const { dir, speed } = parseSingleMotorParam(block.text, block.times);
+          await icqbotController.setMotor2(dir, speed);
+          break;
+        }
+        case 'MOTOR_SPEED': {
+          const p = parseDualMotorParam(block.text, block.times);
+          await icqbotController.setBothMotors(p.m1Dir, p.m1Speed, p.m2Dir, p.m2Speed);
+          break;
+        }
+        case 'MOTOR_STOP': {
+          await icqbotController.stopMotors();
+          break;
+        }
+        case 'LED_COLOR': {
+          const colorCode = block.times !== undefined ? block.times : 2;
+          await icqbotController.setLedColor(colorCode);
+          break;
+        }
       }
       
       if (block.type !== 'REPEAT' && block.type !== 'REPEAT_FOREVER' && 
@@ -1538,12 +1648,18 @@ export default function App() {
     }
   };
 
+  const runTrackedRef = useRef(runTracked);
+  runTrackedRef.current = runTracked;
+
   const broadcastMessage = (color: string) => {
     if (shouldStopRef.current) return;
-    const activeScene = scenes.find(s => s.id === activeSceneId) || scenes[0];
+    const currentScenes = scenesRef.current;
+    const activeScene = currentScenes.find(s => s.id === activeSceneIdRef.current) || currentScenes[0];
+    if (!activeScene) return;
     const characterStacks = activeScene.characterStacks || {};
+    const sceneChars = activeScene.characters || [];
     
-    characters.forEach(char => {
+    sceneChars.forEach(char => {
       const charStacks = characterStacks[char.id] || [];
       const getMsgStacks = charStacks.filter(s => {
         const first = s.blocks[0];
@@ -1551,7 +1667,7 @@ export default function App() {
       });
       
       getMsgStacks.forEach(s => {
-        runTracked(s.blocks, char.id);
+        void runTrackedRef.current(s.blocks, char.id);
       });
     });
   };
@@ -1657,6 +1773,7 @@ export default function App() {
     setActiveBlockId(null);
     activeRunsCountRef.current = 0;
     runningStacksRef.current.clear();
+    void icqbotController.stopMotors();
   };
 
   const handleCharacterClick = (charId: string) => {
@@ -1672,368 +1789,54 @@ export default function App() {
     });
   };
 
-  // 蓝牙连接
- 
-  // const scanBle = async () => {
-  //   console.log('开始扫描蓝牙');
-
-  //   try {
-  //       // 两套 UUID
-  //       const uuidOld = {
-  //           service: '0000ffe0-0000-1000-8000-00805f9b34fb',
-  //           write: '0000ffe1-0000-1000-8000-00805f9b34fb',
-  //           notify: '0000ffe1-0000-1000-8000-00805f9b34fb'
-  //       };
-
-  //       const uuidNew = {
-  //           service: '0000eee0-0000-1000-8000-00805f9b34fb',
-  //           write: '0000eee2-0000-1000-8000-00805f9b34fb',
-  //           notify: '0000eee1-0000-1000-8000-00805f9b34fb'
-  //       };
-
-  //       // 扫描设备，同时支持两套 Service UUID
-  //       const device = await navigator.bluetooth.requestDevice({
-  //           filters: [
-  //               { services: [uuidOld.service] },
-  //               { services: [uuidNew.service] }
-  //           ],
-  //           optionalServices: [
-  //               uuidOld.service,
-  //               uuidNew.service,
-  //               '00001800-0000-1000-8000-00805f9b34fb'
-  //           ]
-  //       });
-
-  //       device.addEventListener('gattserverdisconnected', () => {
-  //           console.error('蓝牙设备主动断开连接！');
-  //       });
-  //       console.log('找到设备:', device.name);
-
-  //       // 连接设备
-  //       const server = await device.gatt.connect();
-
-  //       console.log('蓝牙连接成功');
-
-  //       console.log(server)
-  //       console.log('当前GATT连接状态:', server.connected);
-  //       let service;
-  //       let characteristicInput;
-  //       let characteristicOutput;
-  //       let currentUuid;
-
-  //       // 优先尝试旧版 UUID
-  //       // try {
-  //       //     service = await server.getPrimaryService(uuidOld.service);
-
-  //       //     currentUuid = uuidOld;
-
-  //       //     console.log('识别到旧版 BLE UUID：FFE0');
-
-  //       // } catch (err) {
-
-  //       //     console.log(err)
-  //       //     console.log('未找到旧版服务，尝试新版 UUID');
-
-  //       //     // 再尝试新版 UUID
-  //       //     service = await server.getPrimaryService(uuidNew.service);
-
-  //       //     currentUuid = uuidNew;
-
-  //       //     console.log('识别到新版 BLE UUID：EEE0');
-  //       // }
-
-  //       // 首先检查连接状态
-  //       if (!server.connected) {
-  //         throw new Error('GATT连接已经断开');
-  //       }
-
-  //       // 获取设备实际提供的服务
-  //       const services = await server.getPrimaryServices();
-
-  //       console.log('设备实际服务列表:',
-  //         services.map(s => s.uuid)
-  //       );
-
-  //       // 自动判断使用哪套 UUID
-  //       if (services.some(s =>
-  //         s.uuid.toLowerCase() === uuidOld.service
-  //       )) {
-
-  //         currentUuid = uuidOld;
-
-  //         service = await server.getPrimaryService(uuidOld.service);
-
-  //         console.log('识别到旧版 UUID：FFE0');
-
-  //       } else if (services.some(s =>
-  //         s.uuid.toLowerCase() === uuidNew.service
-  //       )) {
-
-  //         currentUuid = uuidNew;
-
-  //         service = await server.getPrimaryService(uuidNew.service);
-
-  //         console.log('识别到新版 UUID：EEE0');
-
-  //       } else {
-
-  //         throw new Error('设备没有找到支持的 BLE 服务');
-  //       }
-  //       // 获取通知特征值（接收数据）
-  //       characteristicInput = await service.getCharacteristic(
-  //           currentUuid.notify
-  //       );
-
-  //       // 获取写入特征值（发送数据）
-  //       characteristicOutput = await service.getCharacteristic(
-  //           currentUuid.write
-  //       );
-
-  //       // 注册通知
-  //       await characteristicInput.startNotifications();
-
-  //       characteristicInput.addEventListener(
-  //           'characteristicvaluechanged',
-  //           (event) => {
-  //               const value = event.target.value;
-
-  //               let hex = '';
-
-  //               for (let i = 0; i < value.byteLength; i++) {
-  //                   hex += value.getUint8(i)
-  //                       .toString(16)
-  //                       .padStart(2, '0')
-  //                       .toUpperCase();
-  //               }
-
-  //               console.log('接收到蓝牙数据:', hex);
-
-  //               // 在这里处理接收到的数据
-  //               // 例如：set_data(hex);
-  //           }
-  //       );
-
-  //       console.log('蓝牙初始化成功');
-  //       console.log('设备名称:', device.name);
-  //       console.log('当前 UUID:', currentUuid);
-
-  //       // 保存设备和特征值，供后续发送数据使用
-  //       window.bleDevice = device;
-  //       window.bleServer = server;
-  //       window.bleCharacteristicInput = characteristicInput;
-  //       window.bleCharacteristicOutput = characteristicOutput;
-
-  //       // 监听断开连接
-  //       device.addEventListener('gattserverdisconnected', () => {
-  //           console.log('蓝牙设备已断开');
-  //       });
-
-  //   } catch (err) {
-  //       console.error('蓝牙连接异常:', err);
-
-  //       alert('蓝牙连接异常，请重新连接');
-  //   }
-  // };
-
-
-// ============ 配置区：改成你自己的 UUID ============
-const FILTER_UUID  = '0000ffe0-0000-1000-8000-00805f9b34fb'; // 广播里的，只用于过滤
-const SERVICE_UUID = '0000eee0-0000-1000-8000-00805f9b34fb'; // 通信服务
-const CHAR_UUID    = '0000eee2-0000-1000-8000-00805f9b34fb'; // 通信特征
-// ==================================================
-
-let gattServer = null;
-let gattDevice = null;
-let t0 = 0;
-let stage = 'idle';
-let keepaliveTimer = null;
-
-function log(msg) {
-  const t = Math.round(performance.now() - t0).toString().padStart(5, '0');
-  console.log(`[BLE] t+${t}ms [${stage}] ${msg}`);
-}
-
-function onDisconnect(ev) {
-  const d = ev.target;
-  log(` 断线事件 fired → connected=${d && d.gatt ? d.gatt.connected : '?'}`);
-  gattServer = null;
-  if (keepaliveTimer) {
-    clearInterval(keepaliveTimer);
-    keepaliveTimer = null;
-  }
-}
- 
-const scanBle = async () => {
-  
-  const device = await navigator.bluetooth.requestDevice({
-    filters: [{ services: ['108f94d5-570b-4a6c-9a47-12f428f362e6'] }],
-    optionalServices: ['108f94d5-570b-4a6c-9a47-12f428f362e6', '4e8d78da-f40e-4983-9cc6-9b888aab1800']
-  });
-  const server = await device.gatt.connect();
-  console.log('connected, uuids=', device.uuids);
-  console.log(device)
-  console.log(server)
-  const all = await server.getPrimaryServices();
-  for (const s of all) console.log('SVC', s.uuid.slice(4,8).toUpperCase());
-  // console.log('[BLE] 开始扫描');
-
-  // let device = null;
-  // let server = null;
-  // let startTime = 0;
-
-  // const uuidOld = '0000ffe0-0000-1000-8000-00805f9b34fb';
-  // const uuidNew = '0000eee0-0000-1000-8000-00805f9b34fb';
-  // const uuidFee7 = '0000fee7-0000-1000-8000-00805f9b34fb';
-
-  // // 超时检测，不会取消底层 GATT 操作
-  // const withTimeout = (promise, ms, label) => {
-  //     return Promise.race([
-  //         promise,
-  //         new Promise((_, reject) => {
-  //             setTimeout(() => {
-  //                 reject(new Error(label + ' 超时 (' + ms + 'ms)'));
-  //             }, ms);
-  //         })
-  //     ]);
-  // };
-
-  // try {
-  //     // 1. 请求设备
-  //     device = await navigator.bluetooth.requestDevice({
-  //         filters: [
-  //             { services: [uuidOld] }
-  //         ],
-  //         optionalServices: [
-  //             // uuidOld,
-  //             uuidNew
-  //             // uuidFee7
-  //         ]
-  //     });
-
-  //     console.log('[BLE] 找到设备:', device.name);
-  //     console.log('[BLE] Device ID:', device.id);
-
-  //     startTime = performance.now();
-
-  //     // 2. 监听断开事件
-  //     device.addEventListener('gattserverdisconnected', () => {
-  //         console.error(
-  //             '[BLE] GATT 已断开',
-  //             '耗时:',
-  //             (performance.now() - startTime).toFixed(0),
-  //             'ms',
-  //             'connected:',
-  //             device.gatt.connected
-  //         );
-  //     });
-
-  //     // 3. 建立 GATT 连接
-  //     console.log('[BLE] 开始连接');
-
-  //     server = await device.gatt.connect();
-
-  //     console.log('[BLE] connect 成功:', server.connected);
-
-  //     // 4. 观察连接状态，暂时不执行其他 BLE 操作
-  //     for (let i = 1; i <= 10; i++) {
-  //         await new Promise(resolve => setTimeout(resolve, 500));
-
-  //         console.log(
-  //             `[BLE] 第 ${i} 次检查:`,
-  //             server.connected
-  //         );
-
-  //         if (!server.connected) {
-  //             throw new Error('服务发现前 GATT 已断开');
-  //         }
-  //     }
-
-  //     // 5. 获取全部 Primary Services
-  //     console.log('[BLE] 开始获取全部 Primary Services');
-
-  //     const serviceStart = performance.now();
-
-  //     const services = await withTimeout(
-  //         server.getPrimaryServices(),
-  //         10000,
-  //         '获取全部 Primary Services'
-  //     );
-
-  //     console.log(
-  //         '[BLE] 全部服务获取成功，数量:',
-  //         services.length,
-  //         '耗时:',
-  //         (performance.now() - serviceStart).toFixed(0),
-  //         'ms'
-  //     );
-
-  //     // 6. 输出所有服务 UUID
-  //     for (const service of services) {
-  //         console.log('[BLE] 发现 Service:', service.uuid);
-  //     }
-
-  //     // 7. 分别测试三个 UUID
-  //     const testUUIDs = [
-  //         { name: 'FFE0', uuid: uuidOld },
-  //         { name: 'FEE7', uuid: uuidFee7 },
-  //         { name: 'EEE0', uuid: uuidNew }
-  //     ];
-
-  //     for (const item of testUUIDs) {
-  //         if (!server.connected) {
-  //             console.error('[BLE] 连接已断开，停止测试');
-  //             break;
-  //         }
-
-  //         console.log(`[BLE] 开始单独获取 ${item.name}`);
-
-  //         try {
-  //             const service = await withTimeout(
-  //                 server.getPrimaryService(item.uuid),
-  //                 5000,
-  //                 item.name + ' 获取 Service'
-  //             );
-
-  //             console.log(
-  //                 `[BLE] ${item.name} 获取成功:`,
-  //                 service.uuid
-  //             );
-
-  //         } catch (err) {
-  //             console.error(
-  //                 `[BLE] ${item.name} 获取失败:`,
-  //                 err.name,
-  //                 err.message
-  //             );
-
-  //             // 如果超时或连接断开，不继续发起后续 GATT 操作
-  //             if (
-  //                 err.message.includes('超时') ||
-  //                 !server.connected
-  //             ) {
-  //                 console.error('[BLE] 停止后续 Service 测试');
-  //                 break;
-  //             }
-  //         }
-  //     }
-
-  //     console.log(
-  //         '[BLE] 最终连接状态:',
-  //         server.connected
-  //     );
-
-  // } catch (err) {
-  //     console.error('[BLE] 错误名称:', err.name);
-  //     console.error('[BLE] 错误信息:', err.message);
-
-  //     if (server) {
-  //         console.log(
-  //             '[BLE] 当前 GATT 状态:',
-  //             server.connected
-  //         );
-  //     }
-  // }
-};
+  // Subscribe to ICQbot BLE Bridge state and incoming sensor triggers
+  useEffect(() => {
+    const unsubSnap = icqbotController.subscribeSnapshot(() => {
+      setHwSnapshot(icqbotController.getSnapshot());
+    });
+
+    const unsubSensor = icqbotController.onSensorEvent((evt: IcqbotSensorEvent) => {
+      const currentScene = scenesRef.current.find(s => s.id === activeSceneIdRef.current) || scenesRef.current[0];
+      if (!currentScene) return;
+      const sceneChars = currentScene.characters || [];
+      const characterStacks = currentScene.characterStacks || {};
+
+      sceneChars.forEach(char => {
+        const charStacks = characterStacks[char.id] || [];
+        charStacks.forEach(s => {
+          const first = s.blocks[0];
+          if (!first) return;
+
+          if (evt.kind === 'tilt' && first.type === 'TILT_BACK') {
+            const tiltOpt = TILT_OPTIONS.find(o => o.id === (first.text || 'option_1'));
+            if (tiltOpt && tiltOpt.code === evt.value) {
+              void runTrackedRef.current(s.blocks, char.id);
+            }
+          } else if (evt.kind === 'photo' && first.type === 'DIS_SENSOR') {
+            const photoOpt = PHOTO_OPTIONS.find(o => o.id === (first.text || 'near'));
+            if (photoOpt && evt.port && photoOpt.match(evt.port, evt.value)) {
+              void runTrackedRef.current(s.blocks, char.id);
+            }
+          } else if (evt.kind === 'voice' && first.type === 'START_VOICE') {
+            const targetCode = parseInt(first.text || '0x24', 16);
+            if (!Number.isNaN(targetCode) && targetCode === evt.value) {
+              void runTrackedRef.current(s.blocks, char.id);
+            }
+          } else if (evt.kind === 'button' && first.type === 'START_BUTTON') {
+            const expected = `${evt.buttonIndex}:${evt.value}`;
+            if ((first.text || '1:0') === expected) {
+              void runTrackedRef.current(s.blocks, char.id);
+            }
+          }
+        });
+      });
+    });
+
+    return () => {
+      unsubSnap();
+      unsubSensor();
+    };
+  }, []);
 
 
 
@@ -2042,7 +1845,7 @@ const scanBle = async () => {
     <div className="h-screen max-h-screen bg-[#F4EFE6] flex flex-col font-sans select-none overflow-hidden">
       {/* Header */}
       <header className="bg-white h-16 flex items-center justify-between z-20 relative px-6 shadow-sm border-b border-[#e5dfd3]">
-        {/* Left section: Logo */}
+        {/* Left section: Logo & ICQbot Hardware Connection */}
         <div className="flex items-center gap-3 shrink-0">
           <div className="flex items-center gap-2.5 cursor-pointer">
             <div className="w-12 h-12 rounded-xl flex items-center justify-center overflow-hidden">
@@ -2050,13 +1853,39 @@ const scanBle = async () => {
             </div>
             <h1 className="text-xl font-black text-gray-800 tracking-tight">CODEJR</h1>
           </div>
-        </div>
 
-        {/* 蓝牙连接按钮 */}
-        <button
-          onClick={scanBle}>
-          <img className = "w-[50px] h-[50px] relative right-80" src={getAssetUrl("UI/bleCon.png")}></img>
-        </button>
+          <button
+            onClick={() => setIsHardwareModalOpen(true)}
+            className={cn(
+              "relative flex items-center gap-2 px-2.5 py-1.5 rounded-2xl border-2 transition-all hover:scale-105 active:scale-95 cursor-pointer shadow-xs",
+              hwSnapshot.bridgeStatus.bleState === 'CONNECTED'
+                ? "bg-emerald-50 border-emerald-400 text-emerald-800"
+                : hwSnapshot.serialState.connected
+                  ? "bg-amber-50 border-amber-400 text-amber-800"
+                  : "bg-slate-50 border-slate-200 text-slate-700 hover:border-orange-300"
+            )}
+            title="连接 ICQbot 硬件 (ESP32-C3 BLE)"
+          >
+            <img className="w-8 h-8 object-contain" src={getAssetUrl("UI/bleCon.png")} alt="ICQbot Hardware" />
+            <span className="hidden lg:inline text-xs font-black">
+              {hwSnapshot.bridgeStatus.bleState === 'CONNECTED'
+                ? '已连 ICQbot'
+                : hwSnapshot.serialState.connected
+                  ? '串口已连'
+                  : '连接硬件'}
+            </span>
+            <span
+              className={cn(
+                "w-2.5 h-2.5 rounded-full border border-white shrink-0",
+                hwSnapshot.bridgeStatus.bleState === 'CONNECTED'
+                  ? "bg-emerald-500 animate-pulse"
+                  : hwSnapshot.serialState.connected
+                    ? "bg-amber-500"
+                    : "bg-slate-400"
+              )}
+            />
+          </button>
+        </div>
         
         {/* Center section: Green Flag, Stop | Separator | Add Text, Grid, Reset, Fullscreen, Background */}
         <div className="flex items-center justify-center gap-2 absolute left-1/2 -translate-x-1/2 z-10">
@@ -2925,6 +2754,12 @@ const scanBle = async () => {
           setActiveProjectCode(code);
           setLoadedProjectName(name);
         }}
+      />
+
+      {/* ICQbot Hardware Connection & Protocol Monitor Modal */}
+      <HardwareModal
+        isOpen={isHardwareModalOpen}
+        onClose={() => setIsHardwareModalOpen(false)}
       />
     </div>
   );
