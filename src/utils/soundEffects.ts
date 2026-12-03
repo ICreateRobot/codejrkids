@@ -17,6 +17,20 @@ export interface AnimalSoundItem {
   audioPath: string;
 }
 
+export interface VehicleSoundItem {
+  id: string;
+  name: string;
+  icon: string;
+  audioPath: string;
+}
+
+export interface SpecialSoundItem {
+  id: string;
+  name: string;
+  icon: string;
+  audioPath: string;
+}
+
 export const ANIMAL_SOUNDS: AnimalSoundItem[] = [
   { id: 'dog', name: 'Dog', icon: '/icons/animal-dog.svg', audioPath: '/assets/aistudio/dog_07e0d298.mp3' },
   { id: 'cock', name: 'Rooster', icon: '/icons/animal-cock.svg', audioPath: '/assets/aistudio/cock_7705db5c.mp3' },
@@ -29,55 +43,87 @@ export const ANIMAL_SOUNDS: AnimalSoundItem[] = [
   { id: 'pig', name: 'Pig', icon: '/icons/animal-pig.svg', audioPath: '/assets/aistudio/pig_a941276d.mp3' },
 ];
 
-let activeAnimalAudio: HTMLAudioElement | null = null;
-let activeAnimalResolve: (() => void) | null = null;
+export const VEHICLE_SOUNDS: VehicleSoundItem[] = [
+  { id: 'car', name: 'Car', icon: '/icons/vehicle-car.svg', audioPath: '/assets/aistudio/car_ee93d228.mp3' },
+  { id: 'train', name: 'Train', icon: '/icons/vehicle-train.svg', audioPath: '/assets/aistudio/train_304ddd12.mp3' },
+  { id: 'police', name: 'Police Car', icon: '/icons/vehicle-police.svg', audioPath: '/assets/aistudio/police_3895e5ab.mp3' },
+  { id: 'ambulance', name: 'Ambulance', icon: '/icons/vehicle-ambulance.svg', audioPath: '/assets/aistudio/ambulance_6001b0fa.mp3' },
+  { id: 'fireEngine', name: 'Fire Engine', icon: '/icons/vehicle-fire-engine.svg', audioPath: '/assets/aistudio/fireEngine_e93c1b7d.mp3' },
+  { id: 'bicycle', name: 'Bicycle', icon: '/icons/vehicle-bicycle.svg', audioPath: '/assets/aistudio/bicycle_e9585ff8.mp3' },
+];
+
+export const SPECIAL_SOUNDS: SpecialSoundItem[] = [
+  { id: 'victory', name: 'Victory', icon: '/icons/sfx-victory.svg', audioPath: '/assets/aistudio/victory_f694adfe.mp3' },
+  { id: 'failure', name: 'Failure', icon: '/icons/sfx-failure.svg', audioPath: '/assets/aistudio/failure_c60229d9.mp3' },
+  { id: 'cheer', name: 'Cheer', icon: '/icons/sfx-cheer.svg', audioPath: '/assets/aistudio/wowu__95df39bf.mp3' },
+  { id: 'alarm', name: 'Alarm', icon: '/icons/sfx-alarm.svg', audioPath: '/assets/aistudio/alarm_0ac7ce8c.mp3' },
+  { id: 'gunfire', name: 'Gunfire', icon: '/icons/sfx-gunfire.svg', audioPath: '/assets/aistudio/gunfire_f8f76bbe.mp3' },
+  { id: 'hit', name: 'Hit', icon: '/icons/sfx-hit.svg', audioPath: '/assets/aistudio/hit_90e1614d.mp3' },
+];
+
+let activePresetAudio: HTMLAudioElement | null = null;
+let activePresetResolve: (() => void) | null = null;
 
 export function stopAnimalSound(): void {
-  if (activeAnimalAudio) {
+  if (activePresetAudio) {
     try {
-      activeAnimalAudio.pause();
-      activeAnimalAudio.currentTime = 0;
+      activePresetAudio.pause();
+      activePresetAudio.currentTime = 0;
     } catch {
       // ignore
     }
-    activeAnimalAudio = null;
+    activePresetAudio = null;
   }
-  if (activeAnimalResolve) {
-    const resolve = activeAnimalResolve;
-    activeAnimalResolve = null;
+  if (activePresetResolve) {
+    const resolve = activePresetResolve;
+    activePresetResolve = null;
     resolve();
   }
 }
 
-export function playAnimalSound(animalId: string): Promise<void> {
-  const item = ANIMAL_SOUNDS.find((a) => a.id === animalId) || ANIMAL_SOUNDS[0];
+function playPresetAudio(audioPath: string): Promise<void> {
   stopAnimalSound();
 
   return new Promise<void>((resolve) => {
     try {
-      const audio = new Audio(getAssetUrl(item.audioPath));
-      activeAnimalAudio = audio;
+      const audio = new Audio(getAssetUrl(audioPath));
+      activePresetAudio = audio;
       const finish = () => {
-        if (activeAnimalAudio === audio) {
-          activeAnimalAudio = null;
+        if (activePresetAudio === audio) {
+          activePresetAudio = null;
         }
-        if (activeAnimalResolve === finish) {
-          activeAnimalResolve = null;
+        if (activePresetResolve === finish) {
+          activePresetResolve = null;
         }
         resolve();
       };
-      activeAnimalResolve = finish;
+      activePresetResolve = finish;
       audio.onended = finish;
       audio.onerror = finish;
       audio.play().catch((err) => {
-        console.error('Animal audio playback error:', err);
+        console.error('Audio playback error:', err);
         finish();
       });
     } catch (err) {
-      console.error('Animal audio playback error:', err);
+      console.error('Audio playback error:', err);
       resolve();
     }
   });
+}
+
+export function playAnimalSound(animalId: string): Promise<void> {
+  const item = ANIMAL_SOUNDS.find((a) => a.id === animalId) || ANIMAL_SOUNDS[0];
+  return playPresetAudio(item.audioPath);
+}
+
+export function playVehicleSound(vehicleId: string): Promise<void> {
+  const item = VEHICLE_SOUNDS.find((v) => v.id === vehicleId) || VEHICLE_SOUNDS[0];
+  return playPresetAudio(item.audioPath);
+}
+
+export function playSpecialSound(sfxId: string): Promise<void> {
+  const item = SPECIAL_SOUNDS.find((s) => s.id === sfxId) || SPECIAL_SOUNDS[0];
+  return playPresetAudio(item.audioPath);
 }
 
 export const SOUND_EFFECTS: SoundEffectItem[] = [

@@ -168,18 +168,19 @@ export interface LedColorDef {
   name: string;
   enName: string;
   swatch: string;
+  icon: string;
 }
 
 export const LED_COLORS: LedColorDef[] = [
-  { code: 0x00, hexCode: '0x00', name: '关闭 (黑)', enName: 'Off', swatch: '#1e293b' },
-  { code: 0x01, hexCode: '0x01', name: '白色', enName: 'White', swatch: '#ffffff' },
-  { code: 0x02, hexCode: '0x02', name: '红色', enName: 'Red', swatch: '#ef4444' },
-  { code: 0x03, hexCode: '0x03', name: '橙色', enName: 'Orange', swatch: '#f97316' },
-  { code: 0x04, hexCode: '0x04', name: '黄色', enName: 'Yellow', swatch: '#eab308' },
-  { code: 0x05, hexCode: '0x05', name: '绿色', enName: 'Green', swatch: '#22c55e' },
-  { code: 0x06, hexCode: '0x06', name: '青色', enName: 'Cyan', swatch: '#06b6d4' },
-  { code: 0x07, hexCode: '0x07', name: '蓝色', enName: 'Blue', swatch: '#3b82f6' },
-  { code: 0x08, hexCode: '0x08', name: '紫色', enName: 'Purple', swatch: '#a855f7' },
+  { code: 0x00, hexCode: '0x00', name: '关闭 (黑)', enName: 'Off', swatch: '#1e293b', icon: '/icons/led-black.svg' },
+  { code: 0x01, hexCode: '0x01', name: '白色', enName: 'White', swatch: '#ffffff', icon: '/icons/led-white.svg' },
+  { code: 0x02, hexCode: '0x02', name: '红色', enName: 'Red', swatch: '#ef4444', icon: '/icons/led-red.svg' },
+  { code: 0x03, hexCode: '0x03', name: '橙色', enName: 'Orange', swatch: '#f97316', icon: '/icons/led-orange.svg' },
+  { code: 0x04, hexCode: '0x04', name: '黄色', enName: 'Yellow', swatch: '#eab308', icon: '/icons/led-yellow.svg' },
+  { code: 0x05, hexCode: '0x05', name: '绿色', enName: 'Green', swatch: '#22c55e', icon: '/icons/led-green.svg' },
+  { code: 0x06, hexCode: '0x06', name: '青色', enName: 'Cyan', swatch: '#06b6d4', icon: '/icons/led-cyan.svg' },
+  { code: 0x07, hexCode: '0x07', name: '蓝色', enName: 'Blue', swatch: '#3b82f6', icon: '/icons/led-blue.svg' },
+  { code: 0x08, hexCode: '0x08', name: '紫色', enName: 'Purple', swatch: '#a855f7', icon: '/icons/led-purple.svg' },
 ];
 
 // ---------------------------------------------------------------------------

@@ -3,7 +3,7 @@ import { BLOCK_DEFS, BlockType, BlockCategory, isTriggerBlock } from '../blocks'
 import { cn } from '../lib/utils';
 import { ArrowUp } from 'lucide-react';
 import { getAssetUrl } from '../utils/assets';
-import { ANIMAL_SOUNDS } from '../utils/soundEffects';
+import { ANIMAL_SOUNDS, VEHICLE_SOUNDS, SPECIAL_SOUNDS } from '../utils/soundEffects';
 import { SceneThumbnail } from './SceneThumbnail';
 import {
   LED_COLORS,
@@ -12,9 +12,6 @@ import {
   VOICE_COMMANDS,
   parseMotorAction,
 } from '../lib/icqbotProtocol';
-import {
-  LedBulbGraphic,
-} from './IcqbotIcons';
 
 const CATEGORY_COLORS: Record<BlockCategory, { bgStart: string; bgEnd: string; border: string; glow: string }> = {
   EVENTS: { bgStart: '#ffe57f', bgEnd: '#ffb300', border: '#fff5cc', glow: 'rgba(255, 198, 0, 0.3)' },
@@ -49,12 +46,12 @@ export function VisualBlock({ type, isActive, onClick, className, times, text, i
 
   const isMotion = def.category === 'MOTION';
   const isMotor = def.category === 'MOTOR';
-  const isAnimal = type === 'PLAY_ANIMAL';
+  const isPresetAudioIcon = type === 'PLAY_ANIMAL' || type === 'PLAY_VEHICLE' || type === 'PLAY_SPECIAL_SFX';
   const iconSizeClass = isMotion
     ? "w-[44px] h-[44px]"
     : isMotor
       ? "w-[62px] h-[54px] object-contain"
-      : isAnimal
+      : isPresetAudioIcon
         ? "w-[58px] h-[50px] object-contain"
         : "w-[52px] h-[52px]";
   let iconSrc = def.icon ? getAssetUrl(def.icon) : '';
@@ -85,6 +82,12 @@ export function VisualBlock({ type, isActive, onClick, className, times, text, i
   } else if (type === 'PLAY_ANIMAL') {
     const animal = ANIMAL_SOUNDS.find((a) => a.id === (text || 'dog')) || ANIMAL_SOUNDS[0];
     iconSrc = getAssetUrl(animal.icon);
+  } else if (type === 'PLAY_VEHICLE') {
+    const vehicle = VEHICLE_SOUNDS.find((v) => v.id === (text || 'car')) || VEHICLE_SOUNDS[0];
+    iconSrc = getAssetUrl(vehicle.icon);
+  } else if (type === 'PLAY_SPECIAL_SFX') {
+    const sfx = SPECIAL_SOUNDS.find((s) => s.id === (text || 'victory')) || SPECIAL_SOUNDS[0];
+    iconSrc = getAssetUrl(sfx.icon);
   }
 
   // Compute a beautiful single path for the puzzle piece background at exactly 90x64 dimensions
@@ -146,10 +149,10 @@ export function VisualBlock({ type, isActive, onClick, className, times, text, i
       const colorDef = LED_COLORS.find((c) => c.code === code) || LED_COLORS[2];
       return (
         <div className="relative flex items-center justify-center">
-          <LedBulbGraphic
-            swatch={colorDef.swatch}
-            isOff={colorDef.code === 0x00}
-            className="w-11 h-11 drop-shadow-sm"
+          <img
+            src={getAssetUrl(colorDef.icon)}
+            alt={colorDef.enName}
+            className="w-[58px] h-[50px] object-contain pointer-events-none select-none drop-shadow-sm"
           />
         </div>
       );

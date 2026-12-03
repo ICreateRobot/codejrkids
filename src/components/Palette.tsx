@@ -36,6 +36,8 @@ const BLOCK_ENGLISH_NAMES: Record<BlockType, string> = {
   POP: 'Pop Sound',
   PLAY_RECORDED: 'Play Recording',
   PLAY_ANIMAL: 'Animal Sound',
+  PLAY_VEHICLE: 'Vehicle Sound',
+  PLAY_SPECIAL_SFX: 'Special Effect',
   WAIT: 'Wait',
   STOP: 'Stop',
   SET_SPEED: 'Set Speed',
@@ -150,7 +152,7 @@ export function Palette({ onDragStart, onRecordClick, onDeleteRecording, recordi
       bgColor: 'bg-[#e6f7ec]', 
       activeIcon: '/icons/categories/SoundOn.svg', 
       inactiveIcon: '/icons/categories/SoundOff.svg', 
-      blocks: ['POP', 'PLAY_RECORDED', 'PLAY_ANIMAL', 'START_VOICE'] 
+      blocks: ['START_VOICE', 'PLAY_ANIMAL', 'PLAY_VEHICLE', 'PLAY_SPECIAL_SFX', 'POP', 'PLAY_RECORDED'] 
     },
     { 
       name: 'CONTROL', 

@@ -7,7 +7,7 @@ import {
 } from 'lucide-react';
 import { getAssetUrl } from '../utils/assets';
 import { SceneThumbnail } from './SceneThumbnail';
-import { SOUND_EFFECTS, playSoundEffect, ANIMAL_SOUNDS } from '../utils/soundEffects';
+import { SOUND_EFFECTS, playSoundEffect, ANIMAL_SOUNDS, VEHICLE_SOUNDS, SPECIAL_SOUNDS } from '../utils/soundEffects';
 import { cn } from '../lib/utils';
 import {
   TILT_OPTIONS,
@@ -29,6 +29,8 @@ export type KeypadMode =
   | 'scene'
   | 'sound_effect'
   | 'animal_sound'
+  | 'vehicle_sound'
+  | 'special_sfx'
   | 'TILT'
   | 'PHOTO'
   | 'voice_cmd'
@@ -68,13 +70,15 @@ function getKeypadDimensions(mode: KeypadMode): { width: number; height: number 
     case 'scene': return { width: 320, height: 240 };
     case 'sound_effect': return { width: 300, height: 160 };
     case 'animal_sound': return { width: 224, height: 224 };
+    case 'vehicle_sound': return { width: 224, height: 156 };
+    case 'special_sfx': return { width: 224, height: 156 };
     case 'TILT': return { width: 210, height: 140 };
     case 'PHOTO': return { width: 240, height: 132 };
     case 'voice_cmd': return { width: 260, height: 196 };
     case 'hw_button': return { width: 244, height: 84 };
     case 'motor_single': return { width: 232, height: 92 };
     case 'motor_preset_speed': return { width: 176, height: 248 };
-    case 'led_color': return { width: 180, height: 162 };
+    case 'led_color': return { width: 224, height: 224 };
     default: return { width: 210, height: 240 };
   }
 }
@@ -201,7 +205,7 @@ export function KidKeypad({ isOpen, mode, title, initialValue, anchorRect, onClo
 
   const isHardwareMotorMode = mode === 'motor_single' || mode === 'motor_preset_speed';
   const isLooksMode = mode === 'led_color';
-  const isGreenSoundMode = mode === 'sound_effect' || mode === 'animal_sound' || mode === 'voice_cmd';
+  const isGreenSoundMode = mode === 'sound_effect' || mode === 'animal_sound' || mode === 'vehicle_sound' || mode === 'special_sfx' || mode === 'voice_cmd';
   const isYellowSensorMode = mode === 'character' || mode === 'message_color' || mode === 'scene' || mode === 'TILT' || mode === 'PHOTO' || mode === 'hw_button';
   const dims = getKeypadDimensions(mode);
 
@@ -401,6 +405,68 @@ export function KidKeypad({ isOpen, mode, title, initialValue, anchorRect, onClo
                       <img
                         src={getAssetUrl(animal.icon)}
                         alt={animal.name}
+                        className="w-[52px] h-[45px] object-contain pointer-events-none select-none"
+                      />
+                    </motion.button>
+                  );
+                })}
+              </div>
+            ) : mode === 'vehicle_sound' ? (
+              <div className="grid grid-cols-3 gap-2 w-full">
+                {VEHICLE_SOUNDS.map((vehicle) => {
+                  const isSelected = (value || 'car') === vehicle.id;
+                  return (
+                    <motion.button
+                      key={vehicle.id}
+                      type="button"
+                      whileHover={{ scale: 1.07 }}
+                      whileTap={{ scale: 0.94 }}
+                      onClick={() => {
+                        setValue(vehicle.id);
+                        onConfirm(vehicle.id);
+                        onClose();
+                      }}
+                      className={cn(
+                        "flex items-center justify-center p-1 h-[60px] rounded-xl border-2 transition-all cursor-pointer",
+                        isSelected
+                          ? "bg-emerald-100 border-[#4cc14d] shadow-md ring-2 ring-[#4cc14d]/30 scale-105"
+                          : "bg-white hover:bg-emerald-50 border-slate-200"
+                      )}
+                    >
+                      <img
+                        src={getAssetUrl(vehicle.icon)}
+                        alt={vehicle.name}
+                        className="w-[52px] h-[45px] object-contain pointer-events-none select-none"
+                      />
+                    </motion.button>
+                  );
+                })}
+              </div>
+            ) : mode === 'special_sfx' ? (
+              <div className="grid grid-cols-3 gap-2 w-full">
+                {SPECIAL_SOUNDS.map((sfx) => {
+                  const isSelected = (value || 'victory') === sfx.id;
+                  return (
+                    <motion.button
+                      key={sfx.id}
+                      type="button"
+                      whileHover={{ scale: 1.07 }}
+                      whileTap={{ scale: 0.94 }}
+                      onClick={() => {
+                        setValue(sfx.id);
+                        onConfirm(sfx.id);
+                        onClose();
+                      }}
+                      className={cn(
+                        "flex items-center justify-center p-1 h-[60px] rounded-xl border-2 transition-all cursor-pointer",
+                        isSelected
+                          ? "bg-emerald-100 border-[#4cc14d] shadow-md ring-2 ring-[#4cc14d]/30 scale-105"
+                          : "bg-white hover:bg-emerald-50 border-slate-200"
+                      )}
+                    >
+                      <img
+                        src={getAssetUrl(sfx.icon)}
+                        alt={sfx.name}
                         className="w-[52px] h-[45px] object-contain pointer-events-none select-none"
                       />
                     </motion.button>
@@ -871,15 +937,14 @@ export function KidKeypad({ isOpen, mode, title, initialValue, anchorRect, onClo
                 );
               })()
             ) : mode === 'led_color' ? (
-              <div className="grid grid-cols-3 gap-1.5 w-full">
+              <div className="grid grid-cols-3 gap-2 w-full">
                 {LED_COLORS.map((c) => {
                   const isSelected = String(c.code) === (value || '2');
                   return (
                     <motion.button
                       key={c.code}
                       type="button"
-                      title={c.name}
-                      whileHover={{ scale: 1.08 }}
+                      whileHover={{ scale: 1.07 }}
                       whileTap={{ scale: 0.94 }}
                       onClick={() => {
                         setValue(String(c.code));
@@ -887,20 +952,17 @@ export function KidKeypad({ isOpen, mode, title, initialValue, anchorRect, onClo
                         onClose();
                       }}
                       className={cn(
-                        "flex items-center justify-center h-11 rounded-xl border-2 transition-all cursor-pointer bg-white",
+                        "flex items-center justify-center p-1 h-[60px] rounded-xl border-2 transition-all cursor-pointer",
                         isSelected
-                          ? "border-[#9966ff] shadow-md ring-2 ring-purple-400/40 scale-105"
-                          : "hover:bg-purple-50 border-slate-200"
+                          ? "bg-[#9ca8bd] border-[#7c3aed] shadow-md ring-2 ring-[#9966ff]/40 scale-105"
+                          : "bg-[#b4bfd2] hover:bg-[#a6b2c7] border-slate-300"
                       )}
                     >
-                      <div
-                        className="w-7 h-7 rounded-full border-2 border-slate-300 shadow-inner relative flex items-center justify-center"
-                        style={{ backgroundColor: c.swatch }}
-                      >
-                        {c.code === 0x00 && (
-                          <span className="w-5 h-0.5 bg-rose-400 rotate-45 block rounded-full" />
-                        )}
-                      </div>
+                      <img
+                        src={getAssetUrl(c.icon)}
+                        alt={c.enName}
+                        className="w-[52px] h-[45px] object-contain pointer-events-none select-none drop-shadow-xs"
+                      />
                     </motion.button>
                   );
                 })}

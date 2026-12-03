@@ -28,7 +28,7 @@ import { BlockType, BlockInstance, Stack, isTriggerBlock } from './blocks';
 import { DragState } from './dragState';
 import { detachBlock, attachBlock, cloneBlocks, sanitizeStacks } from './workspaceUtils';
 import { getAssetUrl } from './utils/assets';
-import { playSoundEffect, playAnimalSound, stopAnimalSound } from './utils/soundEffects';
+import { playSoundEffect, playAnimalSound, playVehicleSound, playSpecialSound, stopAnimalSound } from './utils/soundEffects';
 import { trackPageVisit, trackGreenFlagRun, trackProjectSave } from './lib/analytics';
 import {
   icqbotController,
@@ -818,6 +818,10 @@ export default function App() {
           newBlock.text = 'pop';
         } else if (currentDrag.blockType === 'PLAY_ANIMAL') {
           newBlock.text = 'dog';
+        } else if (currentDrag.blockType === 'PLAY_VEHICLE') {
+          newBlock.text = 'car';
+        } else if (currentDrag.blockType === 'PLAY_SPECIAL_SFX') {
+          newBlock.text = 'victory';
         } else if (currentDrag.blockType === 'TILT_BACK') {
           newBlock.text = 'option_1';
         } else if (currentDrag.blockType === 'DIS_SENSOR') {
@@ -1505,6 +1509,16 @@ export default function App() {
         case 'PLAY_ANIMAL': {
           const animalId = block.text || 'dog';
           await playAnimalSound(animalId);
+          break;
+        }
+        case 'PLAY_VEHICLE': {
+          const vehicleId = block.text || 'car';
+          await playVehicleSound(vehicleId);
+          break;
+        }
+        case 'PLAY_SPECIAL_SFX': {
+          const sfxId = block.text || 'victory';
+          await playSpecialSound(sfxId);
           break;
         }
         case 'PLAY_RECORDED': {

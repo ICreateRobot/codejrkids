@@ -48,6 +48,8 @@ export type BlockType =
   | 'POP'
   | 'PLAY_RECORDED'
   | 'PLAY_ANIMAL'
+  | 'PLAY_VEHICLE'
+  | 'PLAY_SPECIAL_SFX'
   | 'WAIT'
   | 'STOP'
   | 'SET_SPEED'
@@ -108,6 +110,8 @@ export const BLOCK_DEFS: Record<BlockType, BlockDef> = {
   POP: { type: 'POP', category: 'SOUND', color: 'bg-[#4cc14d]', textColor: 'text-[#4cc14d]', icon: '/icons/Speaker.svg' },
   PLAY_RECORDED: { type: 'PLAY_RECORDED', category: 'SOUND', color: 'bg-[#4cc14d]', textColor: 'text-[#4cc14d]', icon: '/icons/Microphone.svg' },
   PLAY_ANIMAL: { type: 'PLAY_ANIMAL', category: 'SOUND', color: 'bg-[#4cc14d]', textColor: 'text-[#4cc14d]', icon: '/icons/animal-dog.svg' },
+  PLAY_VEHICLE: { type: 'PLAY_VEHICLE', category: 'SOUND', color: 'bg-[#4cc14d]', textColor: 'text-[#4cc14d]', icon: '/icons/vehicle-car.svg' },
+  PLAY_SPECIAL_SFX: { type: 'PLAY_SPECIAL_SFX', category: 'SOUND', color: 'bg-[#4cc14d]', textColor: 'text-[#4cc14d]', icon: '/icons/sfx-victory.svg' },
 
   // CONTROL (Orange)
   WAIT: { type: 'WAIT', category: 'CONTROL', color: 'bg-[#ff9900]', textColor: 'text-[#ff9900]', icon: '/icons/Wait.svg' },
@@ -129,7 +133,7 @@ export const BLOCK_DEFS: Record<BlockType, BlockDef> = {
   MOTOR_LEFT: { type: 'MOTOR_LEFT', category: 'MOTOR', color: 'bg-[#0ca678]', textColor: 'text-[#0ca678]', icon: '/icons/motor-left.svg' },
   MOTOR_RIGHT: { type: 'MOTOR_RIGHT', category: 'MOTOR', color: 'bg-[#0ca678]', textColor: 'text-[#0ca678]', icon: '/icons/motor-right.svg' },
   MOTOR_STOP: { type: 'MOTOR_STOP', category: 'MOTOR', color: 'bg-[#0ca678]', textColor: 'text-[#0ca678]', icon: '/icons/motor-stop.svg' },
-  LED_COLOR: { type: 'LED_COLOR', category: 'LOOKS', color: 'bg-[#9966ff]', textColor: 'text-[#9966ff]', icon: '' },
+  LED_COLOR: { type: 'LED_COLOR', category: 'LOOKS', color: 'bg-[#9966ff]', textColor: 'text-[#9966ff]', icon: '/icons/led-red.svg' },
 };
 
 export interface BlockInstance {

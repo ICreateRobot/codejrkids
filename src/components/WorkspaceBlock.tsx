@@ -6,7 +6,6 @@ import { cn } from '../lib/utils';
 import { getAssetUrl } from '../utils/assets';
 import { SOUND_EFFECTS } from '../utils/soundEffects';
 import {
-  LED_COLORS,
   parseMotorAction,
 } from '../lib/icqbotProtocol';
 
@@ -162,6 +161,8 @@ export const WorkspaceBlock: React.FC<WorkspaceBlockProps> = ({
   const hasSceneParam = block.type === 'GOTO_PAGE';
   const hasSoundParam = block.type === 'POP';
   const hasAnimalParam = block.type === 'PLAY_ANIMAL';
+  const hasVehicleParam = block.type === 'PLAY_VEHICLE';
+  const hasSpecialSfxParam = block.type === 'PLAY_SPECIAL_SFX';
   const hasTiltParam = block.type === 'TILT_BACK';
   const hasPhotoParam = block.type === 'DIS_SENSOR';
   const hasVoiceParam = block.type === 'START_VOICE';
@@ -179,6 +180,8 @@ export const WorkspaceBlock: React.FC<WorkspaceBlockProps> = ({
     hasSceneParam ||
     hasSoundParam ||
     hasAnimalParam ||
+    hasVehicleParam ||
+    hasSpecialSfxParam ||
     hasTiltParam ||
     hasPhotoParam ||
     hasVoiceParam ||
@@ -410,6 +413,42 @@ export const WorkspaceBlock: React.FC<WorkspaceBlockProps> = ({
               </div>
             )}
 
+            {hasVehicleParam && (
+              <div
+                onClick={(e) => {
+                  e.stopPropagation();
+                  const currentVehicle = block.text || 'car';
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  onOpenKeypad?.('vehicle_sound', '', currentVehicle, (val) => {
+                    onTextChange?.(block.id, val);
+                  }, rect);
+                }}
+                className="px-2 py-0.5 bg-white rounded-full shadow-md border-2 border-emerald-400 hover:border-emerald-600 hover:scale-110 active:scale-95 cursor-pointer pointer-events-auto select-none flex items-center gap-1"
+              >
+                <svg className="w-2 h-2 text-emerald-600 fill-current shrink-0" viewBox="0 0 10 6">
+                  <path d="M0,0 L10,0 L5,6 Z" />
+                </svg>
+              </div>
+            )}
+
+            {hasSpecialSfxParam && (
+              <div
+                onClick={(e) => {
+                  e.stopPropagation();
+                  const currentSfx = block.text || 'victory';
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  onOpenKeypad?.('special_sfx', '', currentSfx, (val) => {
+                    onTextChange?.(block.id, val);
+                  }, rect);
+                }}
+                className="px-2 py-0.5 bg-white rounded-full shadow-md border-2 border-emerald-400 hover:border-emerald-600 hover:scale-110 active:scale-95 cursor-pointer pointer-events-auto select-none flex items-center gap-1"
+              >
+                <svg className="w-2 h-2 text-emerald-600 fill-current shrink-0" viewBox="0 0 10 6">
+                  <path d="M0,0 L10,0 L5,6 Z" />
+                </svg>
+              </div>
+            )}
+
             {hasTiltParam && (
               <div
                 onClick={(e) => {
@@ -530,26 +569,15 @@ export const WorkspaceBlock: React.FC<WorkspaceBlockProps> = ({
                   const currentVal = block.times !== undefined ? block.times : 2;
                   const rect = e.currentTarget.getBoundingClientRect();
                   onOpenKeypad?.('led_color', '灯光', String(currentVal), (val) => {
-                    onTimesChange(block.id, parseInt(val, 10) || 0);
+                    const parsed = parseInt(val, 10);
+                    onTimesChange(block.id, Number.isNaN(parsed) ? 0 : parsed);
                   }, rect);
                 }}
-                className="w-7 h-5 bg-white rounded-md shadow-md border-2 border-purple-400 hover:border-purple-600 hover:scale-110 cursor-pointer pointer-events-auto select-none flex items-center justify-center gap-0.5"
+                className="px-2 py-0.5 bg-white rounded-full shadow-md border-2 border-purple-400 hover:border-purple-600 hover:scale-110 active:scale-95 cursor-pointer pointer-events-auto select-none flex items-center gap-1"
               >
-                {(() => {
-                  const code = block.times !== undefined ? block.times : 2;
-                  const c = LED_COLORS.find((item) => item.code === code) || LED_COLORS[2];
-                  return (
-                    <>
-                      <span
-                        className="w-2.5 h-2.5 rounded-full border border-slate-300 shrink-0"
-                        style={{ backgroundColor: c.swatch }}
-                      />
-                      <svg className="w-1.5 h-1.5 text-slate-500 fill-current" viewBox="0 0 10 6">
-                        <path d="M0,0 L10,0 L5,6 Z" />
-                      </svg>
-                    </>
-                  );
-                })()}
+                <svg className="w-2 h-2 text-purple-600 fill-current shrink-0" viewBox="0 0 10 6">
+                  <path d="M0,0 L10,0 L5,6 Z" />
+                </svg>
               </div>
             )}
           </div>
