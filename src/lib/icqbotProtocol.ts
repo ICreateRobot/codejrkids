@@ -74,21 +74,21 @@ export const PHOTO_OPTIONS: PhotoOptionDef[] = [
     label: '近距离 / 强反射 (Near)',
     shortLabel: '近',
     icon: '/icons/light-n.svg',
-    match: (_port, v) => v === 1 || v >= 170,
+    match: (_port, v) => v > 0 && v <= 4,
   },
   {
     id: 'medium',
     label: '中距离 (Medium)',
     shortLabel: '中',
     icon: '/icons/light-m.svg',
-    match: (_port, v) => v >= 80 && v < 170,
+    match: (_port, v) => v > 4 && v <= 8,
   },
   {
     id: 'far',
     label: '远距离 / 无遮挡 (Far)',
     shortLabel: '远',
     icon: '/icons/light-f.svg',
-    match: (_port, v) => v === 0 || (v > 1 && v < 80),
+    match: (_port, v) => v > 8,
   },
   {
     id: 'dark_1',
@@ -96,7 +96,7 @@ export const PHOTO_OPTIONS: PhotoOptionDef[] = [
     shortLabel: 'P1暗',
     icon: '/icons/light-b1.svg',
     port: 1,
-    match: (port, v) => port === 1 && (v === 0 || (v > 1 && v < 100)),
+    match: (port, v) => port === 1 && v > 5,
   },
   {
     id: 'dark_2',
@@ -104,7 +104,7 @@ export const PHOTO_OPTIONS: PhotoOptionDef[] = [
     shortLabel: 'P2暗',
     icon: '/icons/light-b2.svg',
     port: 2,
-    match: (port, v) => port === 2 && (v === 0 || (v > 1 && v < 100)),
+    match: (port, v) => port === 2 && v > 5,
   },
   {
     id: 'light_1',
@@ -112,7 +112,7 @@ export const PHOTO_OPTIONS: PhotoOptionDef[] = [
     shortLabel: 'P1亮',
     icon: '/icons/light-w1.svg',
     port: 1,
-    match: (port, v) => port === 1 && (v === 1 || v >= 100),
+    match: (port, v) => port === 1 && v <= 5,
   },
   {
     id: 'light_2',
@@ -120,7 +120,7 @@ export const PHOTO_OPTIONS: PhotoOptionDef[] = [
     shortLabel: 'P2亮',
     icon: '/icons/light-w2.svg',
     port: 2,
-    match: (port, v) => port === 2 && (v === 1 || v >= 100),
+    match: (port, v) => port === 2 && v <= 5,
   },
 ];
 

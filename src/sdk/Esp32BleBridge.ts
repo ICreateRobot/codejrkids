@@ -295,6 +295,7 @@ export class Esp32BleBridge {
   private _scanDevices: BleScanDevice[] = [];
   private _gattServices: GattService[] = [];
   private _logs: LogEntry[] = [];
+  private _acceptScanResults = false;
 
   private port: SerialPortLike | null = null;
   private portDisconnectHandler: EventListener | null = null;
@@ -358,6 +359,14 @@ export class Esp32BleBridge {
 
   get scanDevices(): BleScanDevice[] {
     return this._scanDevices;
+  }
+
+  clearScanDevices(): void {
+    this._acceptScanResults = false;
+    if (this._scanDevices.length > 0) {
+      this._scanDevices = [];
+      this.notifyAny();
+    }
   }
 
   get gattServices(): GattService[] {
@@ -539,6 +548,7 @@ export class Esp32BleBridge {
     this._serialError = '';
     this._isIframeBlocked = false;
     this._isConnectingSerial = true;
+    this.clearScanDevices();
     this.emitSerialState();
 
     try {
@@ -559,9 +569,16 @@ export class Esp32BleBridge {
       }
 
       this.port = port;
+      this.lineBuffer = '';
+      this._acceptScanResults = false;
+      this._scanDevices = [];
+      this._gattServices = [];
+      this._status = createInitialStatus();
       this._serialConnected = true;
       this._isConnectingSerial = false;
       this.updateReloadGuard(true);
+      this.emit('state', this._status);
+      this.emit('gatt', this._gattServices);
       this.emitSerialState();
       this.appendLog('SYS', `已打开串口 (${rate} bps, 8N1)`);
 
@@ -600,6 +617,20 @@ export class Esp32BleBridge {
   }
 
   async disconnectSerial(reason = '已主动关闭串口连接'): Promise<void> {
+    if (
+      this._serialConnected &&
+      this.port?.writable &&
+      this._status.bleState === 'SCANNING' &&
+      reason !== 'USB 串口设备已拔出或断开'
+    ) {
+      try {
+        await this.writeRawBytesInternal(this.textEncoder.encode('SCAN_STOP\n'));
+      } catch {
+        // ignore write error on disconnect
+      }
+    }
+
+    this._acceptScanResults = false;
     this.readingActive = false;
     this.rawModeActive = false;
     this.updateReloadGuard(false);
@@ -648,6 +679,7 @@ export class Esp32BleBridge {
     this._serialConnected = false;
     this._isConnectingSerial = false;
     this._status = createInitialStatus();
+    this._scanDevices = [];
     this._gattServices = [];
 
     this.emit('state', this._status);
@@ -775,6 +807,8 @@ export class Esp32BleBridge {
       case 'boot': {
         const fw = String(obj.fw ?? '1.0.0');
         const savedMac = String(obj.saved_mac ?? '');
+        this._acceptScanResults = false;
+        this._scanDevices = [];
         this.updateStatus((prev) => ({ ...prev, fwVersion: fw, savedMac: '', bleState: 'IDLE', autoReconn: false }));
         void this.sendCommand('AUTO_RECONN 0', true);
         if (savedMac) {
@@ -794,6 +828,7 @@ export class Esp32BleBridge {
         const rawMode = Boolean(obj.raw_mode);
         const savedMac = String(obj.saved_mac ?? '');
         const firmwareAutoReconn = obj.auto_reconn !== undefined ? Boolean(obj.auto_reconn) : false;
+        const nextBleState = String(obj.ble_state ?? 'IDLE') as BleState;
         this.rawModeActive = rawMode;
         if (firmwareAutoReconn) {
           void this.sendCommand('AUTO_RECONN 0', true);
@@ -801,8 +836,13 @@ export class Esp32BleBridge {
         if (savedMac) {
           void this.sendCommand('CLEAR_TARGET', true);
         }
+        if (nextBleState === 'SCANNING' && !this._acceptScanResults) {
+          this._scanDevices = [];
+          void this.sendCommand('SCAN_STOP', true);
+        } else if (nextBleState !== 'SCANNING') {
+          this._acceptScanResults = false;
+        }
         this.updateStatus((prev) => {
-          const nextBleState = String(obj.ble_state ?? 'IDLE') as BleState;
           return {
             fwVersion: String(obj.fw ?? ''),
             bleState: nextBleState,
@@ -828,6 +868,7 @@ export class Esp32BleBridge {
       }
       case 'scan_started': {
         const duration = Number(obj.duration ?? 6);
+        this._acceptScanResults = true;
         this._scanDevices = [];
         this.updateStatus((prev) => ({ ...prev, bleState: 'SCANNING', connectingAddr: '' }));
         this.emit('scanStarted', { duration });
@@ -835,6 +876,7 @@ export class Esp32BleBridge {
         break;
       }
       case 'scan_result': {
+        if (!this._acceptScanResults) break;
         const addr = String(obj.addr ?? '').toLowerCase();
         if (!addr) break;
         const addrType = Number(obj.addr_type ?? 0);
@@ -869,7 +911,12 @@ export class Esp32BleBridge {
         break;
       }
       case 'scan_done': {
-        const count = Number(obj.count ?? 0);
+        const wasExpecting = this._acceptScanResults;
+        this._acceptScanResults = false;
+        if (!wasExpecting) {
+          this._scanDevices = [];
+        }
+        const count = wasExpecting ? Number(obj.count ?? 0) : 0;
         this.updateStatus((prev) => ({
           ...prev,
           bleState: prev.bleState === 'SCANNING' ? 'IDLE' : prev.bleState,
@@ -1011,6 +1058,8 @@ export class Esp32BleBridge {
       }
       case 'disconnected': {
         this.rawModeActive = false;
+        this._acceptScanResults = false;
+        this._scanDevices = [];
         this._gattServices = [];
         this.emit('gatt', []);
         const firmwareReconnecting = Boolean(obj.reconnecting);
@@ -1089,10 +1138,14 @@ export class Esp32BleBridge {
   }
 
   startScan(durationSec = 8): Promise<void> {
+    this._acceptScanResults = true;
+    this._scanDevices = [];
+    this.notifyAny();
     return this.sendCommand(`SCAN ${durationSec}`);
   }
 
   stopScan(): Promise<void> {
+    this._acceptScanResults = false;
     return this.sendCommand('SCAN_STOP');
   }
 
@@ -1199,6 +1252,11 @@ export class Esp32BleBridge {
   }
 
   disconnectBle(): Promise<void> {
+    this._acceptScanResults = false;
+    if (this._scanDevices.length > 0) {
+      this._scanDevices = [];
+      this.notifyAny();
+    }
     return this.sendCommand('DISCONNECT');
   }
 

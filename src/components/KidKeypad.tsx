@@ -18,7 +18,6 @@ import {
   MotorAction,
   DEFAULT_MOTOR_SPEED_LEVEL,
   clampMotorSpeedLevel,
-  mapMotorSpeedLevel,
   parseMotorAction,
 } from '../lib/icqbotProtocol';
 
@@ -828,7 +827,6 @@ export function KidKeypad({ isOpen, mode, title, initialValue, anchorRect, onClo
             ) : mode === 'motor_preset_speed' ? (
               (() => {
                 const numericLevel = value === '' ? 0 : clampMotorSpeedLevel(parseInt(value, 10));
-                const mappedPwm = mapMotorSpeedLevel(numericLevel);
 
                 const pressDigit = (d: string) => {
                   setHasTypedSpeedDigits(true);
@@ -856,9 +854,6 @@ export function KidKeypad({ isOpen, mode, title, initialValue, anchorRect, onClo
                         ) : (
                           <OctagonX className="w-4 h-4 text-rose-500 stroke-[2.5]" />
                         )}
-                        <span className="text-xs font-bold text-slate-400 font-mono">
-                          ({mappedPwm})
-                        </span>
                       </div>
 
                       <span className="text-xl font-extrabold font-mono text-slate-800 tracking-wide tabular-nums">

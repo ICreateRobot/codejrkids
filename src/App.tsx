@@ -178,6 +178,7 @@ export default function App() {
     isProgramStartedRef.current = false;
     setIsProgramStarted(false);
     stoppedCharactersRef.current.clear();
+    isRunningRef.current = false;
     setIsRunning(false);
     setActiveBlockId(null);
     activeRunsCountRef.current = 0;
@@ -293,6 +294,8 @@ export default function App() {
   };
 
   const [isRunning, setIsRunning] = useState(false);
+  const isRunningRef = useRef(false);
+  isRunningRef.current = isRunning;
   const [isProgramStarted, setIsProgramStarted] = useState(false);
   const isProgramStartedRef = useRef(false);
   const hasHardwareSensorTrigger = Object.values(activeScene.characterStacks || {}).some(
@@ -658,6 +661,18 @@ export default function App() {
       const nextDrag = { ...currentDrag, currentX: e.clientX, currentY: e.clientY };
       dragStateRef.current = nextDrag;
       setDragState(nextDrag);
+
+      if (
+        (currentDrag.source === 'WORKSPACE' || currentDrag.source === 'PALETTE') &&
+        (isRunningRef.current || isProgramStartedRef.current)
+      ) {
+        const isDragMoved =
+          Math.abs(e.clientX - currentDrag.startX) >= 8 ||
+          Math.abs(e.clientY - currentDrag.startY) >= 8;
+        if (isDragMoved) {
+          stopSceneRef.current();
+        }
+      }
 
       const curCharId = activeCharacterIdRef.current;
       const curSceneId = activeSceneIdRef.current;
@@ -1697,6 +1712,7 @@ export default function App() {
     stoppedCharactersRef.current.delete(charId);
     activeRunsCountRef.current++;
     runningStacksRef.current.add(stackId);
+    isRunningRef.current = true;
     setIsRunning(true);
     try {
       await runBlocks(blocks, charId);
@@ -1705,6 +1721,7 @@ export default function App() {
       runningStacksRef.current.delete(stackId);
       if (activeRunsCountRef.current <= 0) {
         activeRunsCountRef.current = 0;
+        isRunningRef.current = false;
         setIsRunning(false);
         setActiveBlockId(null);
       }
@@ -1894,6 +1911,7 @@ export default function App() {
     isProgramStartedRef.current = false;
     setIsProgramStarted(false);
     stoppedCharactersRef.current.clear();
+    isRunningRef.current = false;
     setIsRunning(false);
     setActiveBlockId(null);
     activeRunsCountRef.current = 0;
@@ -1901,6 +1919,9 @@ export default function App() {
     stopAnimalSound();
     void icqbotController.stopMotors();
   };
+
+  const stopSceneRef = useRef(stopScene);
+  stopSceneRef.current = stopScene;
 
   const handleCharacterClick = (charId: string) => {
     const activeScene = scenesRef.current.find(s => s.id === activeSceneIdRef.current) || scenesRef.current[0];
