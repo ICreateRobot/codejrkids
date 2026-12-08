@@ -40,6 +40,7 @@ import {
   DEFAULT_MOTOR_SPEED_LEVEL,
   clampMotorSpeedLevel,
   mapMotorSpeedLevel,
+  matchesHardwareSensorTrigger,
 } from './lib/icqbotProtocol';
 
 const INITIAL_SPRITE_STATE = {
@@ -1713,6 +1714,28 @@ export default function App() {
             checkForCollisions(charId);
           }
         }, 0);
+      } else if (
+        blocks[0] &&
+        isHardwareSensorTriggerBlock(blocks[0].type) &&
+        !isCharStopped(charId) &&
+        isProgramStartedRef.current
+      ) {
+        const triggerBlockId = blocks[0].id;
+        setTimeout(() => {
+          if (!isProgramStartedRef.current || isCharStopped(charId)) return;
+          const latestTelemetry = icqbotController.getSnapshot().telemetry;
+          if (!latestTelemetry) return;
+          const curScene =
+            scenesRef.current.find(s => s.id === activeSceneIdRef.current) || scenesRef.current[0];
+          const curStack = curScene?.characterStacks?.[charId]?.find(
+            s => s.blocks[0]?.id === triggerBlockId
+          );
+          if (!curStack) return;
+          const first = curStack.blocks[0];
+          if (first && matchesHardwareSensorTrigger(first.type, first.text, latestTelemetry)) {
+            void runTrackedRef.current(curStack.blocks, charId);
+          }
+        }, 0);
       }
     }
   };
@@ -1847,6 +1870,23 @@ export default function App() {
     sceneChars.forEach(char => {
       checkForCollisions(char.id);
     });
+
+    const latestTelemetry = icqbotController.getSnapshot().telemetry;
+    if (hasSensorTrigger && latestTelemetry) {
+      sceneChars.forEach(char => {
+        const charStacks = characterStacks[char.id] || [];
+        charStacks.forEach(s => {
+          const first = s.blocks[0];
+          if (
+            first &&
+            isHardwareSensorTriggerBlock(first.type) &&
+            matchesHardwareSensorTrigger(first.type, first.text, latestTelemetry)
+          ) {
+            void runTrackedRef.current(s.blocks, char.id);
+          }
+        });
+      });
+    }
   };
 
   const stopScene = () => {

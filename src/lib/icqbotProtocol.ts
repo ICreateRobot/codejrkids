@@ -493,9 +493,20 @@ class IcqbotController {
       }
     });
 
+    this.bridge.on('serialState', (state) => {
+      if (!state.connected) {
+        this._uuidBindAttemptedForAddr = '';
+        this._rxBuffer = [];
+        this._telemetry = null;
+        this.resetEdgeCaches();
+        this.notifySnapshot();
+      }
+    });
+
     this.bridge.on('disconnected', () => {
       this._uuidBindAttemptedForAddr = '';
       this._rxBuffer = [];
+      this._telemetry = null;
       this.resetEdgeCaches();
       this.notifySnapshot();
     });
@@ -663,18 +674,18 @@ class IcqbotController {
     this._telemetry = t;
     this._rxPacketCount++;
 
-    // Detect port 1 transitions
-    this.processPortSensor(1, t.port1Type, t.port1Value, this.prevPort1Type, this.prevPort1Value, t);
+    // Detect port 1 sensor state (level-triggered: emits while condition holds)
+    this.processPortSensor(1, t.port1Type, t.port1Value, t);
     this.prevPort1Type = t.port1Type;
     this.prevPort1Value = t.port1Value;
 
-    // Detect port 2 transitions
-    this.processPortSensor(2, t.port2Type, t.port2Value, this.prevPort2Type, this.prevPort2Value, t);
+    // Detect port 2 sensor state
+    this.processPortSensor(2, t.port2Type, t.port2Value, t);
     this.prevPort2Type = t.port2Type;
     this.prevPort2Value = t.port2Value;
 
-    // Detect physical button 1 edge transitions (Byte 6: 0=按下, 1=松开)
-    if (t.button1 !== this.prevButton1 && (t.button1 === 0 || t.button1 === 1)) {
+    // Physical button 1 state (Byte 6: 0=按下, 1=松开) - continuous while state matches
+    if (t.button1 === 0 || t.button1 === 1) {
       this.emitSensorEvent({
         kind: 'button',
         buttonIndex: 1,
@@ -684,8 +695,8 @@ class IcqbotController {
     }
     this.prevButton1 = t.button1;
 
-    // Detect physical button 2 edge transitions (Byte 7: 0=按下, 1=松开)
-    if (t.button2 !== this.prevButton2 && (t.button2 === 0 || t.button2 === 1)) {
+    // Physical button 2 state (Byte 7: 0=按下, 1=松开) - continuous while state matches
+    if (t.button2 === 0 || t.button2 === 1) {
       this.emitSensorEvent({
         kind: 'button',
         buttonIndex: 2,
@@ -702,27 +713,19 @@ class IcqbotController {
     port: 1 | 2,
     type: number,
     value: number,
-    prevType: number,
-    prevValue: number,
     telemetry: IcqbotTelemetry
   ) {
     if (type === PORT_TYPE.IDLE) return;
 
-    const changed = type !== prevType || value !== prevValue;
-
     if (type === PORT_TYPE.TILT) {
-      // 倾斜传感器: 状态变化或持续晃动(9)时触发
-      if (changed || value === 9) {
-        this.emitSensorEvent({ kind: 'tilt', port, value, telemetry });
-      }
+      // 倾斜传感器: 持续上报当前倾斜状态以支持持续触发
+      this.emitSensorEvent({ kind: 'tilt', port, value, telemetry });
     } else if (type === PORT_TYPE.PHOTOELECTRIC) {
-      // 光电传感器: 值变化时派发给光电积木条件匹配
-      if (changed) {
-        this.emitSensorEvent({ kind: 'photo', port, value, telemetry });
-      }
+      // 光电传感器: 持续上报当前光电值以支持持续触发
+      this.emitSensorEvent({ kind: 'photo', port, value, telemetry });
     } else if (type === PORT_TYPE.VOICE) {
-      // 语音模块: 非 0 指令码到达且发生变化时触发
-      if (value !== 0 && changed) {
+      // 语音模块: 非 0 指令码持续符合时持续触发
+      if (value !== 0) {
         this.emitSensorEvent({ kind: 'voice', port, value, telemetry });
       }
     }
@@ -827,6 +830,47 @@ class IcqbotController {
       ledColor: 0x00,
     });
   }
+}
+
+export function matchesHardwareSensorTrigger(
+  blockType: string,
+  blockText: string | undefined,
+  t: IcqbotTelemetry
+): boolean {
+  if (blockType === 'TILT_BACK') {
+    const tiltOpt = TILT_OPTIONS.find((o) => o.id === (blockText || 'option_1'));
+    if (!tiltOpt) return false;
+    return (
+      (t.port1Type === PORT_TYPE.TILT && t.port1Value === tiltOpt.code) ||
+      (t.port2Type === PORT_TYPE.TILT && t.port2Value === tiltOpt.code)
+    );
+  }
+  if (blockType === 'DIS_SENSOR') {
+    const photoOpt = PHOTO_OPTIONS.find((o) => o.id === (blockText || 'near'));
+    if (!photoOpt) return false;
+    return (
+      (t.port1Type === PORT_TYPE.PHOTOELECTRIC && photoOpt.match(1, t.port1Value)) ||
+      (t.port2Type === PORT_TYPE.PHOTOELECTRIC && photoOpt.match(2, t.port2Value))
+    );
+  }
+  if (blockType === 'START_VOICE') {
+    const targetCode = parseInt(blockText || '0x24', 16);
+    if (Number.isNaN(targetCode)) return false;
+    return (
+      (t.port1Type === PORT_TYPE.VOICE && t.port1Value !== 0 && t.port1Value === targetCode) ||
+      (t.port2Type === PORT_TYPE.VOICE && t.port2Value !== 0 && t.port2Value === targetCode)
+    );
+  }
+  if (blockType === 'START_BUTTON') {
+    const expected = blockText || '1:0';
+    const [btnStr, valStr] = expected.split(':');
+    const expectedVal = parseInt(valStr, 10);
+    if (Number.isNaN(expectedVal)) return false;
+    if (btnStr === '1') return t.button1 === expectedVal;
+    if (btnStr === '2') return t.button2 === expectedVal;
+    return false;
+  }
+  return false;
 }
 
 export const icqbotController = new IcqbotController();
