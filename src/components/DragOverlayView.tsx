@@ -1,5 +1,6 @@
 import React from 'react';
 import { DragState } from '../dragState';
+import { getUiScale } from '../lib/utils';
 import { VisualBlock } from './VisualBlock';
 import { WorkspaceBlock } from './WorkspaceBlock';
 
@@ -15,7 +16,7 @@ export function DragOverlayView({ dragState, scenes = [], characters = [] }: Dra
   return (
     <div 
       className="fixed pointer-events-none z-50 flex items-start drop-shadow-2xl opacity-90 scale-105"
-      style={{ left: dragState.currentX - dragState.offsetX, top: dragState.currentY - dragState.offsetY }}
+      style={{ left: (dragState.currentX - dragState.offsetX) / getUiScale(), top: (dragState.currentY - dragState.offsetY) / getUiScale() }}
     >
       {dragState.source === 'PALETTE' && dragState.blockType && (
         <VisualBlock type={dragState.blockType} times={dragState.times} />

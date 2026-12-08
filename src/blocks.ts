@@ -11,6 +11,16 @@ export const TRIGGER_BLOCK_TYPES: BlockType[] = [//定义帽子块，不允许�
 
 export const isTriggerBlock = (type: BlockType): boolean => TRIGGER_BLOCK_TYPES.includes(type);
 
+export const HARDWARE_SENSOR_TRIGGER_BLOCKS: BlockType[] = [
+  'TILT_BACK',
+  'DIS_SENSOR',
+  'START_BUTTON',
+  'START_VOICE'
+];
+
+export const isHardwareSensorTriggerBlock = (type: BlockType): boolean =>
+  HARDWARE_SENSOR_TRIGGER_BLOCKS.includes(type);
+
 export const END_BLOCK_TYPES: BlockType[] = [
   'END',
   'REPEAT_FOREVER',

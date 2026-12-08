@@ -23,8 +23,8 @@ import { VideoAdminModal } from './components/VideoAdminModal';
 import { ProjectStorageModal } from './components/ProjectStorageModal';
 import { AboutModal } from './components/AboutModal';
 import { HardwareModal } from './components/HardwareModal';
-import { cn } from './lib/utils';
-import { BlockType, BlockInstance, Stack, isTriggerBlock } from './blocks';
+import { cn, getUiScale } from './lib/utils';
+import { BlockType, BlockInstance, Stack, isTriggerBlock, isEndBlock, isHardwareSensorTriggerBlock } from './blocks';
 import { DragState } from './dragState';
 import { detachBlock, attachBlock, cloneBlocks, sanitizeStacks } from './workspaceUtils';
 import { getAssetUrl } from './utils/assets';
@@ -37,6 +37,9 @@ import {
   TILT_OPTIONS,
   PHOTO_OPTIONS,
   parseMotorAction,
+  DEFAULT_MOTOR_SPEED_LEVEL,
+  clampMotorSpeedLevel,
+  mapMotorSpeedLevel,
 } from './lib/icqbotProtocol';
 
 const INITIAL_SPRITE_STATE = {
@@ -119,19 +122,6 @@ export default function App() {
   });
   const [showMobileWarning, setShowMobileWarning] = useState(true);
   const [isMenuDrawerOpen, setIsMenuDrawerOpen] = useState(false);
-  const [armedDeleteCharId, setArmedDeleteCharId] = useState<string | null>(null);
-  const [armedDeleteSceneId, setArmedDeleteSceneId] = useState<string | null>(null);
-  const deleteHoldTimerRef = useRef<NodeJS.Timeout | null>(null);
-
-  useEffect(() => {
-    if (armedDeleteCharId || armedDeleteSceneId) {
-      const timer = setTimeout(() => {
-        setArmedDeleteCharId(null);
-        setArmedDeleteSceneId(null);
-      }, 3000); // Reset after 3 seconds of inactivity
-      return () => clearTimeout(timer);
-    }
-  }, [armedDeleteCharId, armedDeleteSceneId]);
 
 
   const activeScene = scenes.find(s => s.id === activeSceneId) || scenes[0];
@@ -184,6 +174,8 @@ export default function App() {
   const resetStage = () => {
     console.log('Resetting stage...');
     shouldStopRef.current = true;
+    isProgramStartedRef.current = false;
+    setIsProgramStarted(false);
     stoppedCharactersRef.current.clear();
     setIsRunning(false);
     setActiveBlockId(null);
@@ -300,6 +292,20 @@ export default function App() {
   };
 
   const [isRunning, setIsRunning] = useState(false);
+  const [isProgramStarted, setIsProgramStarted] = useState(false);
+  const isProgramStartedRef = useRef(false);
+  const hasHardwareSensorTrigger = Object.values(activeScene.characterStacks || {}).some(
+    (charStacks) =>
+      Array.isArray(charStacks) &&
+      charStacks.some((s) => s.blocks.some((b) => isHardwareSensorTriggerBlock(b.type)))
+  );
+
+  useEffect(() => {
+    if (!hasHardwareSensorTrigger && isProgramStarted) {
+      isProgramStartedRef.current = false;
+      setIsProgramStarted(false);
+    }
+  }, [hasHardwareSensorTrigger, isProgramStarted]);
   const [activeBlockIds, setActiveBlockIds] = useState<string[]>([]);
 
   const addActiveBlockId = (id: string) => {
@@ -674,44 +680,56 @@ export default function App() {
         ? Boolean(currentDrag.blockType && isTriggerBlock(currentDrag.blockType))
         : Boolean(currentDrag.blocks && currentDrag.blocks.length > 0 && isTriggerBlock(currentDrag.blocks[0].type));
 
-      if (!isDraggingTrigger) {
-        const sockets = document.querySelectorAll('.block-socket');
-        let closest: Element | null = null;
-        let minDistance = 80; // increased snap threshold in px
+      const isDraggingEnd = currentDrag.source === 'PALETTE'
+        ? Boolean(currentDrag.blockType && isEndBlock(currentDrag.blockType))
+        : Boolean(currentDrag.blocks && currentDrag.blocks.length > 0 && isEndBlock(currentDrag.blocks[currentDrag.blocks.length - 1].type));
 
-        sockets.forEach(socket => {
-          const containerId = (socket as HTMLElement).dataset.containerId;
-          if (containerId === 'preview') return; // Ignore sockets belonging to the dragging preview
+      const sockets = document.querySelectorAll('.block-socket');
+      let closest: Element | null = null;
+      let minDistance = 80; // increased snap threshold in px
 
-          const rect = socket.getBoundingClientRect();
-          const sx = rect.left + rect.width / 2;
-          const sy = rect.top + rect.height / 2;
-          
-          const blockLeft = e.clientX - (currentDrag.offsetX || 0);
-          const blockTop = e.clientY - (currentDrag.offsetY || 0);
-          
-          const px = blockLeft + 10;
-          const py = blockTop + 32;
+      const draggedCount = currentDrag.source === 'PALETTE' ? 1 : (currentDrag.blocks?.length || 1);
+      const uiScale = getUiScale();
+      const blockLeft = e.clientX - (currentDrag.offsetX || 0);
+      const blockTop = e.clientY - (currentDrag.offsetY || 0);
 
-          const dx = Math.abs(sx - px);
-          const dy = Math.abs(sy - py);
+      sockets.forEach(socket => {
+        const containerId = (socket as HTMLElement).dataset.containerId;
+        if (containerId === 'preview') return; // Ignore sockets belonging to the dragging preview
 
-          if (dy < 40 && dx < 80) {
-            const dist = Math.hypot(dx, dy);
-            if (dist < minDistance) {
-              minDistance = dist;
-              closest = socket;
-            }
+        const afterId = (socket as HTMLElement).dataset.afterId || '';
+        // 启动模块只能吸附到非启动积木栈的最前方（prepend-）
+        if (isDraggingTrigger && !afterId.startsWith('prepend-')) return;
+        // 结束模块（或以结束模块结尾的积木栈）不允许吸附到其他积木的前方（prepend-）
+        if (isDraggingEnd && afterId.startsWith('prepend-')) return;
+
+        const rect = socket.getBoundingClientRect();
+        const sx = rect.left + rect.width / 2;
+        const sy = rect.top + rect.height / 2;
+
+        const px = afterId.startsWith('prepend-')
+          ? blockLeft + (80 + (draggedCount - 1) * 70) * uiScale
+          : blockLeft + 10 * uiScale;
+        const py = blockTop + 32 * uiScale;
+
+        const dx = Math.abs(sx - px) / uiScale;
+        const dy = Math.abs(sy - py) / uiScale;
+
+        if (dy < 40 && dx < 80) {
+          const dist = Math.hypot(dx, dy);
+          if (dist < minDistance) {
+            minDistance = dist;
+            closest = socket;
           }
-        });
-
-        if (closest) {
-          (closest as Element).classList.add('bg-yellow-400', 'opacity-50');
-          snapTargetRef.current = {
-            containerId: (closest as HTMLElement).dataset.containerId!,
-            afterId: (closest as HTMLElement).dataset.afterId!
-          };
         }
+      });
+
+      if (closest) {
+        (closest as Element).classList.add('bg-yellow-400', 'opacity-50');
+        snapTargetRef.current = {
+          containerId: (closest as HTMLElement).dataset.containerId!,
+          afterId: (closest as HTMLElement).dataset.afterId!
+        };
       }
     };
 
@@ -833,7 +851,7 @@ export default function App() {
         } else if (currentDrag.blockType === 'MOTOR_M1' || currentDrag.blockType === 'MOTOR_M2') {
           newBlock.text = 'fwd';
         } else if (currentDrag.blockType === 'MOTOR_SPEED') {
-          newBlock.times = 180;
+          newBlock.times = DEFAULT_MOTOR_SPEED_LEVEL;
         } else if (currentDrag.blockType === 'LED_COLOR') {
           newBlock.times = 2;
         }
@@ -890,6 +908,14 @@ export default function App() {
         snapTargetRef.current = null;
         if (originalStack && curCharId) {
           const clickedBlock = currentDrag.blocks?.[0];
+          if (clickedBlock && isHardwareSensorTriggerBlock(clickedBlock.type)) {
+            return;
+          }
+          const startsWithHardwareSensor =
+            originalStack.blocks[0] && isHardwareSensorTriggerBlock(originalStack.blocks[0].type);
+          if (startsWithHardwareSensor && clickedBlock?.id === originalStack.blocks[0]?.id) {
+            return;
+          }
           const isDirectHardwareCmd =
             clickedBlock &&
             [
@@ -906,6 +932,10 @@ export default function App() {
             originalStack.blocks[0]?.id !== currentDrag.blockId;
           if (isDirectHardwareCmd) {
             void runTrackedRef.current([clickedBlock], curCharId);
+          } else if (startsWithHardwareSensor) {
+            if (currentDrag.blocks && currentDrag.blocks.length > 0) {
+              void runTrackedRef.current(currentDrag.blocks, curCharId);
+            }
           } else {
             void runTrackedRef.current(originalStack.blocks, curCharId);
           }
@@ -925,10 +955,13 @@ export default function App() {
           setStacksRef.current(prev => attachBlock(prev, target.containerId, target.afterId, finalBlocks));
           playConnectSoundRef.current();
         } else if (workspaceRect) {
-          const x = e.clientX - workspaceRect.left - currentDrag.offsetX;
-          const y = e.clientY - workspaceRect.top - currentDrag.offsetY;
+          const uiScale = getUiScale();
+          const x = (e.clientX - workspaceRect.left - currentDrag.offsetX) / uiScale;
+          const y = (e.clientY - workspaceRect.top - currentDrag.offsetY) / uiScale;
+          const workspaceWidth = workspaceRect.width / uiScale;
+          const workspaceHeight = workspaceRect.height / uiScale;
           const minTop = currentDrag.source === 'PALETTE' ? -15 : -100;
-          if (x > -100 && y > minTop && x < workspaceRect.width && y < workspaceRect.height) {
+          if (x > -100 && y > minTop && x < workspaceWidth && y < workspaceHeight) {
             const newStack: Stack = {
               id: `stack-${Date.now()}`,
               x: Math.max(0, x),
@@ -995,8 +1028,8 @@ export default function App() {
       startY: e.clientY,
       currentX: e.clientX,
       currentY: e.clientY,
-      offsetX: 20, // rough offset
-      offsetY: 20
+      offsetX: 20 * getUiScale(), // rough offset
+      offsetY: 20 * getUiScale()
     });
   };
 
@@ -1010,44 +1043,9 @@ export default function App() {
       startY: e.clientY,
       currentX: e.clientX,
       currentY: e.clientY,
-      offsetX: 40,
-      offsetY: 40
+      offsetX: 40 * getUiScale(),
+      offsetY: 40 * getUiScale()
     });
-  };
-
-  const handleCharDeletePointerDown = (e: React.PointerEvent, charId: string) => {
-    e.stopPropagation();
-    if (armedDeleteCharId === charId) return;
-    
-    deleteHoldTimerRef.current = setTimeout(() => {
-      setArmedDeleteCharId(charId);
-      // Optional: haptic feedback could go here
-    }, 800);
-  };
-
-  const handleCharDeletePointerUp = (e: React.PointerEvent) => {
-    e.stopPropagation();
-    if (deleteHoldTimerRef.current) {
-      clearTimeout(deleteHoldTimerRef.current);
-      deleteHoldTimerRef.current = null;
-    }
-  };
-
-  const handleSceneDeletePointerDown = (e: React.PointerEvent, sceneId: string) => {
-    e.stopPropagation();
-    if (armedDeleteSceneId === sceneId) return;
-    
-    deleteHoldTimerRef.current = setTimeout(() => {
-      setArmedDeleteSceneId(sceneId);
-    }, 800);
-  };
-
-  const handleSceneDeletePointerUp = (e: React.PointerEvent) => {
-    e.stopPropagation();
-    if (deleteHoldTimerRef.current) {
-      clearTimeout(deleteHoldTimerRef.current);
-      deleteHoldTimerRef.current = null;
-    }
   };
 
   const handleWorkspaceDragStart = (e: React.PointerEvent, stackId: string, blockId: string) => {
@@ -1081,7 +1079,9 @@ export default function App() {
       return items.map(b => {
         if (b.id === id) {
           if (b.type === 'MOTOR_SPEED') {
-            icqbotController.setPresetSpeed(times);
+            const level = clampMotorSpeedLevel(times);
+            icqbotController.setPresetSpeed(mapMotorSpeedLevel(level));
+            return { ...b, times: level };
           }
           return { ...b, times };
         }
@@ -1271,7 +1271,8 @@ export default function App() {
   };
 
   const triggerBumpEvents = (sourceId: string, targetId: string) => {
-    const activeScene = scenesRef.current.find(s => s.id === activeSceneId);
+    if (shouldStopRef.current) return;
+    const activeScene = scenesRef.current.find(s => s.id === activeSceneIdRef.current) || scenesRef.current[0];
     if (!activeScene) return;
     
     const characterStacks = activeScene.characterStacks || {};
@@ -1282,7 +1283,7 @@ export default function App() {
       if (firstBlock && firstBlock.type === 'START_BUMP') {
         const triggerCharId = firstBlock.text || 'any';
         if (triggerCharId === 'any' || triggerCharId === sourceId) {
-          runTracked(s.blocks, targetId);
+          void runTrackedRef.current(s.blocks, targetId);
         }
       }
     });
@@ -1290,23 +1291,26 @@ export default function App() {
 
   const checkForCollisions = (movingCharId: string) => {
     const activeScene = scenesRef.current.find(s => s.id === activeSceneIdRef.current);
-    if (!activeScene || !activeScene.spriteStates) return;
+    if (!activeScene) return;
 
-    const movingCharState = activeScene.spriteStates[movingCharId];
-    if (!movingCharState) return;
+    const sceneChars = activeScene.characters || [];
+    const spriteStatesMap = activeScene.spriteStates || {};
+    const movingCharState = spriteStatesMap[movingCharId] || INITIAL_SPRITE_STATE;
+    if (!movingCharState.visible) return;
 
-    Object.entries(activeScene.spriteStates).forEach(([otherCharId, otherState]) => {
+    sceneChars.forEach(otherChar => {
+      const otherCharId = otherChar.id;
       if (movingCharId === otherCharId) return;
-      
-      const other = otherState as typeof INITIAL_SPRITE_STATE;
-      
-      // Simple distance check in grid units
-      const dx = movingCharState.x - other.x;
-      const dy = movingCharState.y - other.y;
-      const distance = Math.sqrt(dx * dx + dy * dy);
-      
-      // If distance is less than 1.2 grid units (considering character size)
-      if (distance < 1.2) {
+
+      const other = spriteStatesMap[otherCharId] || INITIAL_SPRITE_STATE;
+      if (!other.visible) return;
+
+      // AABB overlap check in grid units (each sprite container is 15% of 20-col stage = 3.0 grid units * scale)
+      const dx = Math.abs(movingCharState.x - other.x);
+      const dy = Math.abs(movingCharState.y - other.y);
+      const overlapThreshold = 1.5 * (movingCharState.scale + other.scale);
+
+      if (dx < overlapThreshold && dy < overlapThreshold) {
         triggerBumpEvents(movingCharId, otherCharId);
         triggerBumpEvents(otherCharId, movingCharId);
       }
@@ -1473,6 +1477,7 @@ export default function App() {
         }
         case 'GO_HOME':
           setSpriteStateForChar(charId, prev => ({ ...prev, x: prev.homeX !== undefined ? prev.homeX : 11, y: prev.homeY !== undefined ? prev.homeY : 8, rotation: 0 }));
+          checkForCollisions(charId);
           break;
         case 'SAY': {
           const text = block.text || 'Hello!';
@@ -1484,21 +1489,25 @@ export default function App() {
         case 'GROW': {
           const amount = block.times !== undefined ? block.times : 1;
           setSpriteStateForChar(charId, prev => ({ ...prev, scale: prev.scale + (amount * 0.15) }));
+          checkForCollisions(charId);
           break;
         }
         case 'SHRINK': {
           const amount = block.times !== undefined ? block.times : 1;
           setSpriteStateForChar(charId, prev => ({ ...prev, scale: Math.max(0.15, prev.scale - (amount * 0.15)) }));
+          checkForCollisions(charId);
           break;
         }
         case 'RESET_SIZE':
           setSpriteStateForChar(charId, prev => ({ ...prev, scale: 1.2 }));
+          checkForCollisions(charId);
           break;
         case 'HIDE':
           setSpriteStateForChar(charId, prev => ({ ...prev, visible: false }));
           break;
         case 'SHOW':
           setSpriteStateForChar(charId, prev => ({ ...prev, visible: true }));
+          checkForCollisions(charId);
           break;
         case 'POP': {
           const soundEffectId = block.text || 'pop';
@@ -1587,6 +1596,8 @@ export default function App() {
           break;
         case 'STOP':
           stoppedCharactersRef.current.add(charId);
+          isProgramStartedRef.current = false;
+          setIsProgramStarted(false);
           await new Promise(r => setTimeout(r, delayMsRef.current));
           removeActiveBlockId(block.id);
           return;
@@ -1616,8 +1627,8 @@ export default function App() {
         case 'START_BUTTON':
           break;
         case 'MOTOR_SPEED': {
-          const speed = block.times !== undefined ? block.times : 180;
-          icqbotController.setPresetSpeed(speed);
+          const level = clampMotorSpeedLevel(block.times !== undefined ? block.times : DEFAULT_MOTOR_SPEED_LEVEL);
+          icqbotController.setPresetSpeed(mapMotorSpeedLevel(level));
           break;
         }
         case 'MOTOR_M1': {
@@ -1668,6 +1679,7 @@ export default function App() {
 
   const runTracked = async (blocks: BlockInstance[], charId: string) => {
     if (blocks.length === 0) return;
+    if (isHardwareSensorTriggerBlock(blocks[0].type) && !isProgramStartedRef.current) return;
     
     // Create a unique key for this stack for this character
     const stackId = `${charId}-${blocks[0].id}`;
@@ -1694,6 +1706,13 @@ export default function App() {
         activeRunsCountRef.current = 0;
         setIsRunning(false);
         setActiveBlockId(null);
+      }
+      if (blocks[0]?.type === 'START_BUMP' && !isCharStopped(charId)) {
+        setTimeout(() => {
+          if (!isCharStopped(charId)) {
+            checkForCollisions(charId);
+          }
+        }, 0);
       }
     }
   };
@@ -1762,6 +1781,7 @@ export default function App() {
           texts: sceneTexts || []
         };
       });
+      stopScene();
       updateScenes(loadedScenes);
       setActiveSceneId(projectData.activeSceneId || 'scene-1');
       setActiveCharacterId(projectData.activeCharacterId || 'char-1');
@@ -1801,12 +1821,21 @@ export default function App() {
 
   const playScene = () => {
     trackGreenFlagRun();
+    const activeScene = scenesRef.current.find(s => s.id === activeSceneIdRef.current) || scenesRef.current[0];
+    if (!activeScene) return;
+    const characterStacks = activeScene.characterStacks || {};
+    const sceneChars = activeScene.characters || [];
+    const hasSensorTrigger = Object.values(characterStacks).some(
+      (charStacks) =>
+        Array.isArray(charStacks) &&
+        charStacks.some((s) => s.blocks.some((b) => isHardwareSensorTriggerBlock(b.type)))
+    );
+    isProgramStartedRef.current = hasSensorTrigger;
+    setIsProgramStarted(hasSensorTrigger);
     shouldStopRef.current = false;
     stoppedCharactersRef.current.clear();
-    const activeScene = scenes.find(s => s.id === activeSceneId) || scenes[0];
-    const characterStacks = activeScene.characterStacks || {};
     
-    characters.forEach(char => {
+    sceneChars.forEach(char => {
       const charStacks = characterStacks[char.id] || [];
       const stacksToRun = charStacks.filter(s => s.blocks[0]?.type === 'START_FLAG');
       
@@ -1814,10 +1843,16 @@ export default function App() {
         runTracked(s.blocks, char.id);
       });
     });
+
+    sceneChars.forEach(char => {
+      checkForCollisions(char.id);
+    });
   };
 
   const stopScene = () => {
     shouldStopRef.current = true;
+    isProgramStartedRef.current = false;
+    setIsProgramStarted(false);
     stoppedCharactersRef.current.clear();
     setIsRunning(false);
     setActiveBlockId(null);
@@ -1828,7 +1863,8 @@ export default function App() {
   };
 
   const handleCharacterClick = (charId: string) => {
-    const activeScene = scenes.find(s => s.id === activeSceneId) || scenes[0];
+    const activeScene = scenesRef.current.find(s => s.id === activeSceneIdRef.current) || scenesRef.current[0];
+    if (!activeScene) return;
     const characterStacks = activeScene.characterStacks || {};
     
     // Get the stacks of the character that was clicked (for START_TOUCH)
@@ -1836,7 +1872,7 @@ export default function App() {
     const touchStacks = clickedCharStacks.filter(s => s.blocks[0]?.type === 'START_TOUCH');
 
     touchStacks.forEach(s => {
-      runTracked(s.blocks, charId);
+      void runTrackedRef.current(s.blocks, charId);
     });
   };
 
@@ -1847,6 +1883,7 @@ export default function App() {
     });
 
     const unsubSensor = icqbotController.onSensorEvent((evt: IcqbotSensorEvent) => {
+      if (!isProgramStartedRef.current) return;
       const currentScene = scenesRef.current.find(s => s.id === activeSceneIdRef.current) || scenesRef.current[0];
       if (!currentScene) return;
       const sceneChars = currentScene.characters || [];
@@ -1893,7 +1930,7 @@ export default function App() {
 
 
   return (
-    <div className="h-screen max-h-screen bg-[#F4EFE6] flex flex-col font-sans select-none overflow-hidden">
+    <div className="w-full h-full bg-[#F4EFE6] flex flex-col font-sans select-none overflow-hidden">
       {/* Header */}
       <header className="bg-white h-16 flex items-center justify-between z-20 relative px-6 shadow-sm border-b border-[#e5dfd3]">
         {/* Left section: Logo & ICQbot Hardware Connection */}
@@ -1945,7 +1982,7 @@ export default function App() {
           <div className="flex items-center gap-1">
             <button 
               onClick={playScene}
-              disabled={isRunning || stacks.length === 0}
+              disabled={isRunning || isProgramStarted || !Object.values(activeScene.characterStacks || {}).some((s) => Array.isArray(s) && s.length > 0)}
               className="w-[56px] h-[56px] flex items-center justify-center hover:scale-110 transition-transform disabled:opacity-50 disabled:cursor-not-allowed"
               title="Go (Green Flag)"
             >
@@ -1953,7 +1990,7 @@ export default function App() {
             </button>
             <button 
               onClick={stopScene}
-              disabled={!isRunning}
+              disabled={!isRunning && !isProgramStarted}
               className="w-[56px] h-[56px] flex items-center justify-center hover:scale-110 transition-transform disabled:opacity-50 disabled:cursor-not-allowed"
               title="Stop"
             >
@@ -2205,25 +2242,12 @@ export default function App() {
 
                           {characters.length > 1 && (
                             <button 
-                              onPointerDown={(e) => handleCharDeletePointerDown(e, char.id)}
-                              onPointerUp={handleCharDeletePointerUp}
-                              onPointerLeave={handleCharDeletePointerUp}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                if (armedDeleteCharId === char.id) {
-                                  handleDeleteCharacter(char.id, e);
-                                  setArmedDeleteCharId(null);
-                                }
-                              }}
-                              className={cn(
-                                "absolute top-1 left-1 w-8 h-8 rounded-full flex items-center justify-center transition-all shadow-sm z-20",
-                                armedDeleteCharId === char.id 
-                                  ? "bg-green-500 scale-110 shadow-[0_0_10px_rgba(34,197,94,0.6)]" 
-                                  : "bg-red-500/80 hover:bg-red-500"
-                              )}
-                              title={armedDeleteCharId === char.id ? "Click to confirm delete" : "Hold to unlock delete"}
+                              onPointerDown={(e) => e.stopPropagation()}
+                              onClick={(e) => handleDeleteCharacter(char.id, e)}
+                              className="absolute top-1 left-1 w-8 h-8 rounded-full flex items-center justify-center transition-all shadow-sm z-20 bg-red-500/85 hover:bg-red-500 active:scale-95 cursor-pointer"
+                              title="Delete Character"
                             >
-                              <Trash2 className={cn("w-4 h-4 text-white transition-transform", armedDeleteCharId === char.id && "scale-110")} />
+                              <Trash2 className="w-4 h-4 text-white" />
                             </button>
                           )}
                         </>
@@ -2287,6 +2311,11 @@ export default function App() {
                   }
                 };
               });
+              if (activeRunsCountRef.current === 0) {
+                shouldStopRef.current = false;
+                stoppedCharactersRef.current.clear();
+              }
+              checkForCollisions(charId);
             }}
           />
 
@@ -2311,7 +2340,12 @@ export default function App() {
                     <motion.div
                       whileHover={{ scale: 1.02 }}
                       whileTap={{ scale: 0.98 }}
-                      onClick={() => setActiveSceneId(scene.id)}
+                      onClick={() => {
+                        if (scene.id !== activeSceneId) {
+                          stopScene();
+                          setActiveSceneId(scene.id);
+                        }
+                      }}
                       data-scene-id={scene.id}
                       className={cn(
                         "w-full h-24 rounded-3xl flex flex-col items-center justify-center relative transition-all duration-200 border-4 overflow-hidden cursor-pointer scene-drop-target",
@@ -2330,25 +2364,15 @@ export default function App() {
                           />
                           {isActive && scenes.length > 1 && (
                             <button
-                              onPointerDown={(e) => handleSceneDeletePointerDown(e, scene.id)}
-                              onPointerUp={handleSceneDeletePointerUp}
-                              onPointerLeave={handleSceneDeletePointerUp}
+                              onPointerDown={(e) => e.stopPropagation()}
                               onClick={(e) => {
                                 e.stopPropagation();
-                                if (armedDeleteSceneId === scene.id) {
-                                  handleDeleteScene(scene.id);
-                                  setArmedDeleteSceneId(null);
-                                }
+                                handleDeleteScene(scene.id);
                               }}
-                              className={cn(
-                                "absolute top-1 left-1 w-6 h-6 rounded-full flex items-center justify-center transition-all shadow-sm z-20",
-                                armedDeleteSceneId === scene.id 
-                                  ? "bg-green-500 scale-110 shadow-[0_0_8px_rgba(34,197,94,0.6)]" 
-                                  : "bg-red-500/80 hover:bg-red-500"
-                              )}
-                              title={armedDeleteSceneId === scene.id ? "Click to confirm delete" : "Hold to unlock delete"}
+                              className="absolute top-1 left-1 w-6 h-6 rounded-full flex items-center justify-center transition-all shadow-sm z-20 bg-red-500/85 hover:bg-red-500 active:scale-95 cursor-pointer"
+                              title="Delete Scene"
                             >
-                              <Trash2 className={cn("w-3 h-3 text-white transition-transform", armedDeleteSceneId === scene.id && "scale-110")} />
+                              <Trash2 className="w-3 h-3 text-white" />
                             </button>
                           )}
                         </div>
@@ -2577,7 +2601,7 @@ export default function App() {
             <div className="flex items-center gap-6">
               <button 
                 onClick={playScene}
-                disabled={isRunning || stacks.length === 0}
+                disabled={isRunning || isProgramStarted || !Object.values(activeScene.characterStacks || {}).some((s) => Array.isArray(s) && s.length > 0)}
                 className="hover:scale-110 transition-transform disabled:opacity-50 disabled:cursor-not-allowed drop-shadow-md"
                 title="Go"
               >
@@ -2586,7 +2610,7 @@ export default function App() {
               
               <button 
                 onClick={stopScene}
-                disabled={!isRunning}
+                disabled={!isRunning && !isProgramStarted}
                 className="hover:scale-110 transition-transform disabled:opacity-50 disabled:cursor-not-allowed drop-shadow-md"
                 title="Stop"
               >

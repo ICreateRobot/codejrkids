@@ -437,32 +437,32 @@ export function LedBulbGraphic({
 }
 
 /**
- * 信号强度格数图形（1~4格，替代晦涩的 dBm 数值）
+ * 信号强度格数图形（1~4格，圆润彩色，替代晦涩的 dBm 数值）
  */
 export function SignalStrengthBars({
   rssi,
-  className = 'w-5 h-4',
+  className = 'w-6 h-4',
 }: {
   rssi: number;
   className?: string;
 }) {
   const level = rssi >= -55 ? 4 : rssi >= -70 ? 3 : rssi >= -84 ? 2 : 1;
   const activeColor = level >= 3 ? '#10b981' : level === 2 ? '#f59e0b' : '#f43f5e';
-  const heights = [4, 7, 10, 13];
+  const heights = [4.5, 7.5, 11, 14.5];
 
   return (
-    <svg viewBox="0 0 20 16" fill="none" className={className} aria-label={`信号 ${level}/4`}>
+    <svg viewBox="0 0 22 18" fill="none" className={className} aria-label={`信号 ${level}/4`}>
       {heights.map((h, idx) => {
         const barNum = idx + 1;
         const active = barNum <= level;
         return (
           <rect
             key={barNum}
-            x={1 + idx * 4.8}
-            y={15 - h}
-            width="3.2"
+            x={1.5 + idx * 5}
+            y={16.5 - h}
+            width="3.6"
             height={h}
-            rx="1.2"
+            rx="1.8"
             fill={active ? activeColor : '#e2e8f0'}
           />
         );
@@ -472,7 +472,7 @@ export function SignalStrengthBars({
 }
 
 /**
- * 可爱的 ESP32-C3 USB 接收器插头图标
+ * 形象化的 ESP32-C3 USB 无线中继接收器图形
  */
 export function UsbDongleGraphic({
   connected,
@@ -483,246 +483,359 @@ export function UsbDongleGraphic({
 }) {
   return (
     <svg viewBox="0 0 64 64" fill="none" className={className}>
+      {/* 连接成功时的柔和外光晕 */}
+      {connected && (
+        <circle cx="32" cy="36" r="24" fill="#10b981" opacity="0.12" />
+      )}
+
       {/* USB 金属插头 */}
       <rect
-        x="22"
-        y="6"
-        width="20"
-        height="14"
-        rx="2.5"
-        fill="#e2e8f0"
+        x="21"
+        y="5"
+        width="22"
+        height="15"
+        rx="3"
+        fill="#f1f5f9"
         stroke="#475569"
         strokeWidth="2.4"
       />
-      <rect x="26" y="10" width="4" height="4" rx="1" fill="#64748b" />
-      <rect x="34" y="10" width="4" height="4" rx="1" fill="#64748b" />
+      {/* 金属高光与插孔 */}
+      <rect x="25.5" y="9" width="4.2" height="4.5" rx="1.2" fill="#64748b" />
+      <rect x="34.3" y="9" width="4.2" height="4.5" rx="1.2" fill="#64748b" />
 
       {/* 接收器主体外壳 */}
       <rect
-        x="16"
-        y="19"
-        width="32"
-        height="34"
-        rx="8"
+        x="14"
+        y="18"
+        width="36"
+        height="36"
+        rx="10"
         fill={connected ? '#d1fae5' : '#e0f2fe'}
         stroke={connected ? '#059669' : '#0284c7'}
         strokeWidth="2.6"
       />
+      {/* 外壳顶部高光条 */}
+      <path
+        d="M21 22 H43"
+        stroke="#ffffff"
+        strokeWidth="2.4"
+        strokeLinecap="round"
+        opacity="0.75"
+      />
 
-      {/* 内部芯片天线纹路 */}
+      {/* 中央 ESP32 芯片区 + 无线中继电波纹 */}
       <rect
-        x="24"
-        y="27"
-        width="16"
-        height="14"
-        rx="3.5"
+        x="21"
+        y="25"
+        width="22"
+        height="17"
+        rx="5"
         fill={connected ? '#10b981' : '#38bdf8'}
         stroke={connected ? '#047857' : '#0369a1'}
         strokeWidth="2"
       />
-      {/* 指示灯 */}
-      <circle cx="32" cy="46" r="2.8" fill={connected ? '#10b981' : '#94a3b8'} />
-      {/* 数据线脚 */}
-      <path d="M27 53 V58 M37 53 V58" stroke="#64748b" strokeWidth="2.6" strokeLinecap="round" />
+      {/* 芯片内无线发射弧 */}
+      <path
+        d="M28 35.5 A 5.2 5.2 0 0 1 36 35.5"
+        stroke="#ffffff"
+        strokeWidth="2.1"
+        strokeLinecap="round"
+      />
+      <path
+        d="M25.5 32.5 A 8.8 8.8 0 0 1 38.5 32.5"
+        stroke="#ffffff"
+        strokeWidth="2"
+        strokeLinecap="round"
+        opacity="0.85"
+      />
+      <circle cx="32" cy="38.2" r="1.7" fill="#ffffff" />
+
+      {/* 底部状态 LED 指示灯 */}
+      {connected && <circle cx="32" cy="47.5" r="5" fill="#10b981" opacity="0.25" />}
+      <circle cx="32" cy="47.5" r="2.8" fill={connected ? '#059669' : '#94a3b8'} />
+
+      {/* 底部防滑尾巴 */}
+      <path
+        d="M26 54 V58 M32 54 V59 M38 54 V58"
+        stroke={connected ? '#059669' : '#64748b'}
+        strokeWidth="2.4"
+        strokeLinecap="round"
+      />
     </svg>
   );
 }
 
 /**
- * 友好的 ICQbot 小车机器人图形（支持待机 / 连接中 / 已连接开心表情）
+ * 友好的 ICQbot 蓝牙小车机器人图形（支持锁定 / 待机 / 连接中 / 已连接开心表情）
  */
 export function RobotCompanionGraphic({
   state,
   className = 'w-14 h-14',
 }: {
-  state: 'idle' | 'connecting' | 'connected';
+  state: 'locked' | 'idle' | 'connecting' | 'connected';
   className?: string;
 }) {
   const accent =
-    state === 'connected' ? '#10b981' : state === 'connecting' ? '#f59e0b' : '#6366f1';
+    state === 'connected'
+      ? '#10b981'
+      : state === 'connecting'
+        ? '#f59e0b'
+        : state === 'locked'
+          ? '#94a3b8'
+          : '#6366f1';
   const fillBg =
-    state === 'connected' ? '#ecfdf5' : state === 'connecting' ? '#fffbeb' : '#eef2ff';
+    state === 'connected'
+      ? '#d1fae5'
+      : state === 'connecting'
+        ? '#fef3c7'
+        : state === 'locked'
+          ? '#f1f5f9'
+          : '#e0e7ff';
 
   return (
     <svg viewBox="0 0 64 64" fill="none" className={className}>
+      {/* 连接成功时的光晕与小星星 */}
+      {state === 'connected' && (
+        <>
+          <circle cx="32" cy="35" r="24" fill="#10b981" opacity="0.12" />
+          <path
+            d="M52 11 L53.3 14.2 L56.5 15.5 L53.3 16.8 L52 20 L50.7 16.8 L47.5 15.5 L50.7 14.2 Z"
+            fill="#fbbf24"
+          />
+        </>
+      )}
+
+      {/* 连接中顶部信号小弧 */}
+      {state === 'connecting' && (
+        <>
+          <path d="M24 9 A 10 10 0 0 1 40 9" stroke="#f59e0b" strokeWidth="2.2" strokeLinecap="round" opacity="0.8" />
+        </>
+      )}
+
       {/* 顶部天线 */}
-      <line x1="32" y1="10" x2="32" y2="17" stroke={accent} strokeWidth="2.8" strokeLinecap="round" />
-      <circle cx="32" cy="8" r="3.5" fill={accent} />
+      <line x1="32" y1="11" x2="32" y2="18" stroke={accent} strokeWidth="2.8" strokeLinecap="round" />
+      <circle cx="32" cy="9" r="3.8" fill={accent} />
 
       {/* 左右轮子 */}
-      <rect x="8" y="29" width="7" height="19" rx="3.5" fill="#475569" />
-      <rect x="49" y="29" width="7" height="19" rx="3.5" fill="#475569" />
+      <rect x="7" y="28" width="8" height="21" rx="4" fill={state === 'locked' ? '#94a3b8' : '#334155'} />
+      <rect x="49" y="28" width="8" height="21" rx="4" fill={state === 'locked' ? '#94a3b8' : '#334155'} />
 
       {/* 机器人圆润机身 */}
       <rect
         x="14"
-        y="17"
+        y="18"
         width="36"
         height="36"
-        rx="11"
+        rx="12"
         fill={fillBg}
         stroke={accent}
         strokeWidth="2.8"
       />
+      {/* 顶部高光 */}
+      <path d="M22 21.5 H42" stroke="#ffffff" strokeWidth="2.2" strokeLinecap="round" opacity="0.7" />
 
       {/* 屏幕脸部 */}
-      <rect x="20" y="23" width="24" height="16" rx="6" fill="#1e293b" />
+      <rect x="19.5" y="24" width="25" height="16.5" rx="6.5" fill={state === 'locked' ? '#475569' : '#0f172a'} />
 
       {/* 表情眼睛 */}
       {state === 'connected' ? (
         <>
-          <path d="M24 31 Q26.5 27 29 31" stroke="#34d399" strokeWidth="2.6" strokeLinecap="round" />
-          <path d="M35 31 Q37.5 27 40 31" stroke="#34d399" strokeWidth="2.6" strokeLinecap="round" />
+          <path d="M24 32.5 Q26.5 28 29 32.5" stroke="#34d399" strokeWidth="2.8" strokeLinecap="round" />
+          <path d="M35 32.5 Q37.5 28 40 32.5" stroke="#34d399" strokeWidth="2.8" strokeLinecap="round" />
+          {/* 开心腮红 */}
+          <circle cx="22.5" cy="36" r="1.5" fill="#fb7185" opacity="0.85" />
+          <circle cx="41.5" cy="36" r="1.5" fill="#fb7185" opacity="0.85" />
         </>
       ) : state === 'connecting' ? (
         <>
-          <circle cx="26.5" cy="31" r="2.3" fill="#fbbf24" />
-          <circle cx="37.5" cy="31" r="2.3" fill="#fbbf24" />
+          <circle cx="26.5" cy="32" r="2.6" fill="#fbbf24" />
+          <circle cx="37.5" cy="32" r="2.6" fill="#fbbf24" />
+        </>
+      ) : state === 'locked' ? (
+        <>
+          <path d="M24 32.5 H29" stroke="#cbd5e1" strokeWidth="2.4" strokeLinecap="round" />
+          <path d="M35 32.5 H40" stroke="#cbd5e1" strokeWidth="2.4" strokeLinecap="round" />
         </>
       ) : (
         <>
-          <circle cx="26.5" cy="31" r="2.3" fill="#93c5fd" />
-          <circle cx="37.5" cy="31" r="2.3" fill="#93c5fd" />
+          <circle cx="26.5" cy="32" r="2.6" fill="#60a5fa" />
+          <circle cx="37.5" cy="32" r="2.6" fill="#60a5fa" />
+          <circle cx="27.3" cy="31.1" r="0.9" fill="#ffffff" />
+          <circle cx="38.3" cy="31.1" r="0.9" fill="#ffffff" />
         </>
       )}
 
       {/* 微笑/指示条 */}
-      <rect
-        x="26"
-        y="44"
-        width="12"
-        height="3.5"
-        rx="1.75"
-        fill={state === 'connected' ? '#10b981' : '#cbd5e1'}
-      />
+      {state === 'connected' ? (
+        <path d="M27.5 45.5 Q32 49.5 36.5 45.5" stroke="#059669" strokeWidth="2.8" strokeLinecap="round" />
+      ) : (
+        <rect
+          x="26"
+          y="45"
+          width="12"
+          height="3.6"
+          rx="1.8"
+          fill={state === 'connecting' ? '#f59e0b' : '#cbd5e1'}
+        />
+      )}
     </svg>
   );
 }
 
 /**
- * 顶部两步图解连线图：电脑 ──(USB)──> 接收器 ──(蓝牙波纹)──> 机器人
+ * 顶部全景图解连线图：电脑 ──(USB串口)──> ESP32-C3中继器 ──(蓝牙波纹)──> 蓝牙机器人
+ * 纯图标、动态反馈当前所处步骤与链路状态
  */
 export function ConnectionLinkDiagram({
   serialConnected,
+  bleScanning = false,
   bleConnecting,
   bleConnected,
 }: {
   serialConnected: boolean;
+  bleScanning?: boolean;
   bleConnecting: boolean;
   bleConnected: boolean;
 }) {
   return (
-    <div className="w-full flex items-center justify-center gap-2 sm:gap-4 py-2 select-none" aria-hidden="true">
-      {/* 节点 1：平板/电脑 */}
-      <div className="flex flex-col items-center">
-        <div className="w-14 h-12 rounded-2xl bg-slate-100 border-2 border-slate-300 flex items-center justify-center shadow-xs">
-          <svg viewBox="0 0 40 32" fill="none" className="w-9 h-7">
-            <rect x="4" y="3" width="32" height="21" rx="3" fill="#ffffff" stroke="#475569" strokeWidth="2.4" />
-            <rect x="8" y="7" width="24" height="13" rx="1.5" fill="#bae6fd" />
-            <path d="M2 27 H38" stroke="#475569" strokeWidth="3" strokeLinecap="round" />
+    <div className="w-full flex items-center justify-center gap-1.5 sm:gap-3 py-1.5 select-none" aria-hidden="true">
+      {/* 节点 1：电脑 / 编程软件 */}
+      <div className="relative flex flex-col items-center">
+        <div
+          className={`w-15 h-14 sm:w-16 sm:h-15 rounded-2xl border-2 flex items-center justify-center shadow-xs transition-all ${
+            serialConnected
+              ? 'bg-white border-emerald-300 shadow-emerald-100'
+              : 'bg-white border-sky-200 shadow-sky-100'
+          }`}
+        >
+          <svg viewBox="0 0 46 38" fill="none" className="w-11 h-9">
+            {/* 屏幕外框 */}
+            <rect x="5" y="4" width="36" height="24" rx="4" fill="#ffffff" stroke="#334155" strokeWidth="2.5" />
+            {/* 屏幕画面：彩色小积木块 */}
+            <rect x="9" y="8" width="28" height="16" rx="2" fill="#e0f2fe" />
+            <rect x="12" y="13" width="7" height="6" rx="1.5" fill="#f59e0b" />
+            <rect x="20" y="13" width="7" height="6" rx="1.5" fill="#3b82f6" />
+            <rect x="28" y="13" width="6" height="6" rx="1.5" fill="#10b981" />
+            {/* 键盘底座 */}
+            <path d="M2 31.5 H44" stroke="#475569" strokeWidth="3.5" strokeLinecap="round" />
+            <rect x="18" y="30" width="10" height="2" rx="1" fill="#94a3b8" />
           </svg>
         </div>
       </div>
 
-      {/* 连线 1：USB 数据线 */}
-      <div className="flex items-center gap-1">
-        <div
-          className={`h-1.5 w-8 sm:w-12 rounded-full transition-colors ${
-            serialConnected ? 'bg-emerald-500' : 'bg-slate-200 border border-dashed border-slate-400'
-          }`}
-        />
-        <div
-          className={`w-6 h-6 rounded-full flex items-center justify-center border-2 transition-colors ${
-            serialConnected
-              ? 'bg-emerald-500 border-emerald-600 text-white'
-              : 'bg-sky-50 border-sky-300 text-sky-600'
-          }`}
-        >
+      {/* 连线 1：USB 串口有线连接 */}
+      <div className="flex items-center gap-1 flex-1 max-w-[92px]">
+        <div className="relative flex-1 h-2 rounded-full overflow-hidden bg-slate-200/80">
           {serialConnected ? (
-            <svg viewBox="0 0 16 16" fill="none" className="w-3.5 h-3.5">
-              <path d="M3.5 8.5 L6.5 11.5 L12.5 5" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
+            <div className="absolute inset-0 bg-emerald-400 rounded-full" />
           ) : (
-            <span className="text-[11px] font-black">1</span>
+            <div className="absolute inset-0 border-t-2 border-dashed border-sky-400/80 top-[3px]" />
           )}
         </div>
         <div
-          className={`h-1.5 w-8 sm:w-12 rounded-full transition-colors ${
-            serialConnected ? 'bg-emerald-500' : 'bg-slate-200 border border-dashed border-slate-400'
+          className={`w-7 h-7 rounded-full flex items-center justify-center border-2 transition-all shrink-0 shadow-xs ${
+            serialConnected
+              ? 'bg-emerald-500 border-emerald-600 text-white'
+              : 'bg-sky-50 border-sky-400 text-sky-600 animate-pulse'
           }`}
-        />
+        >
+          {serialConnected ? (
+            <svg viewBox="0 0 16 16" fill="none" className="w-4 h-4">
+              <path d="M3.5 8.5 L6.5 11.5 L12.5 5" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          ) : (
+            /* 迷你 USB 插头符号 */
+            <svg viewBox="0 0 16 16" fill="none" className="w-3.5 h-3.5">
+              <path d="M8 13 V3.5 M6 5.5 L8 3.5 L10 5.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+              <path d="M8 10 L5 7.5 V6 M8 9 L11 6.5 V5.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+              <circle cx="8" cy="13" r="1.4" fill="currentColor" />
+            </svg>
+          )}
+        </div>
+        <div className="relative flex-1 h-2 rounded-full overflow-hidden bg-slate-200/80">
+          {serialConnected ? (
+            <div className="absolute inset-0 bg-emerald-400 rounded-full" />
+          ) : (
+            <div className="absolute inset-0 border-t-2 border-dashed border-sky-400/80 top-[3px]" />
+          )}
+        </div>
       </div>
 
-      {/* 节点 2：ESP32-C3 USB 接收器 */}
+      {/* 节点 2：ESP32-C3 USB 中继器 */}
       <div
-        className={`w-14 h-14 rounded-2xl border-2 flex items-center justify-center transition-colors shadow-xs ${
+        className={`relative w-15 h-14 sm:w-16 sm:h-15 rounded-2xl border-2 flex items-center justify-center transition-all shadow-xs ${
           serialConnected
-            ? 'bg-emerald-50 border-emerald-400'
-            : 'bg-sky-50 border-sky-300'
+            ? 'bg-emerald-50/90 border-emerald-400 shadow-emerald-100'
+            : 'bg-sky-50/90 border-sky-300'
         }`}
       >
-        <UsbDongleGraphic connected={serialConnected} className="w-11 h-11" />
+        <UsbDongleGraphic connected={serialConnected} className="w-12 h-12" />
       </div>
 
-      {/* 连线 2：蓝牙无线电波 */}
-      <div className="flex items-center gap-1">
+      {/* 连线 2：蓝牙无线中继链路 */}
+      <div className="flex items-center gap-1 flex-1 max-w-[92px]">
+        <div className="relative flex-1 h-2 rounded-full overflow-hidden bg-slate-200/80">
+          {bleConnected ? (
+            <div className="absolute inset-0 bg-emerald-400 rounded-full" />
+          ) : bleConnecting || bleScanning ? (
+            <div className="absolute inset-0 bg-amber-400/90 rounded-full animate-pulse" />
+          ) : serialConnected ? (
+            <div className="absolute inset-0 border-t-2 border-dashed border-indigo-400/80 top-[3px]" />
+          ) : null}
+        </div>
         <div
-          className={`h-1.5 w-8 sm:w-12 rounded-full transition-colors ${
-            bleConnected
-              ? 'bg-emerald-500'
-              : bleConnecting
-                ? 'bg-amber-400'
-                : serialConnected
-                  ? 'bg-indigo-200 border border-dashed border-indigo-400'
-                  : 'bg-slate-200'
-          }`}
-        />
-        <div
-          className={`w-6 h-6 rounded-full flex items-center justify-center border-2 transition-colors ${
+          className={`w-7 h-7 rounded-full flex items-center justify-center border-2 transition-all shrink-0 shadow-xs ${
             bleConnected
               ? 'bg-emerald-500 border-emerald-600 text-white'
-              : bleConnecting
-                ? 'bg-amber-400 border-amber-500 text-white'
+              : bleConnecting || bleScanning
+                ? 'bg-amber-400 border-amber-500 text-white animate-pulse'
                 : serialConnected
-                  ? 'bg-indigo-50 border-indigo-300 text-indigo-600'
+                  ? 'bg-indigo-50 border-indigo-400 text-indigo-600 animate-pulse'
                   : 'bg-slate-100 border-slate-300 text-slate-400'
           }`}
         >
           {bleConnected ? (
-            <svg viewBox="0 0 16 16" fill="none" className="w-3.5 h-3.5">
-              <path d="M3.5 8.5 L6.5 11.5 L12.5 5" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+            <svg viewBox="0 0 16 16" fill="none" className="w-4 h-4">
+              <path d="M3.5 8.5 L6.5 11.5 L12.5 5" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
           ) : (
-            <span className="text-[11px] font-black">2</span>
+            /* 迷你蓝牙符号 */
+            <svg viewBox="0 0 16 16" fill="none" className="w-3.5 h-3.5">
+              <path
+                d="M7.5 2.5 V13.5 L11.5 10.2 L4.5 5.8 M4.5 10.2 L11.5 5.8 L7.5 2.5"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
           )}
         </div>
-        <div
-          className={`h-1.5 w-8 sm:w-12 rounded-full transition-colors ${
-            bleConnected
-              ? 'bg-emerald-500'
-              : bleConnecting
-                ? 'bg-amber-400'
-                : serialConnected
-                  ? 'bg-indigo-200 border border-dashed border-indigo-400'
-                  : 'bg-slate-200'
-          }`}
-        />
+        <div className="relative flex-1 h-2 rounded-full overflow-hidden bg-slate-200/80">
+          {bleConnected ? (
+            <div className="absolute inset-0 bg-emerald-400 rounded-full" />
+          ) : bleConnecting || bleScanning ? (
+            <div className="absolute inset-0 bg-amber-400/90 rounded-full animate-pulse" />
+          ) : serialConnected ? (
+            <div className="absolute inset-0 border-t-2 border-dashed border-indigo-400/80 top-[3px]" />
+          ) : null}
+        </div>
       </div>
 
-      {/* 节点 3：目标机器人 */}
+      {/* 节点 3：蓝牙机器人 */}
       <div
-        className={`w-14 h-14 rounded-2xl border-2 flex items-center justify-center transition-colors shadow-xs ${
+        className={`relative w-15 h-14 sm:w-16 sm:h-15 rounded-2xl border-2 flex items-center justify-center transition-all shadow-xs ${
           bleConnected
-            ? 'bg-emerald-50 border-emerald-400'
+            ? 'bg-emerald-50/90 border-emerald-400 shadow-emerald-100'
             : bleConnecting
               ? 'bg-amber-50 border-amber-400'
               : serialConnected
-                ? 'bg-indigo-50 border-indigo-300'
-                : 'bg-slate-50 border-slate-200 opacity-60'
+                ? 'bg-indigo-50/90 border-indigo-300'
+                : 'bg-slate-50 border-slate-200 opacity-65'
         }`}
       >
         <RobotCompanionGraphic
-          state={bleConnected ? 'connected' : bleConnecting ? 'connecting' : 'idle'}
+          state={bleConnected ? 'connected' : bleConnecting ? 'connecting' : !serialConnected ? 'locked' : 'idle'}
           className="w-12 h-12"
         />
       </div>
@@ -733,32 +846,39 @@ export function ConnectionLinkDiagram({
 /**
  * 纯图标：USB 插入连接动作（插头 + 向右箭头 + 插座）
  */
-export function UsbPlugActionIcon({ className = 'w-8 h-8' }: { className?: string }) {
+export function UsbPlugActionIcon({ className = 'w-9 h-7' }: { className?: string }) {
   return (
-    <svg viewBox="0 0 40 32" fill="none" className={className}>
-      {/* 左侧插头 */}
-      <rect x="3" y="10" width="11" height="12" rx="3" fill="currentColor" opacity="0.95" />
-      <rect x="14" y="13" width="4" height="2" rx="0.8" fill="currentColor" />
-      <rect x="14" y="17" width="4" height="2" rx="0.8" fill="currentColor" />
-      {/* 插入箭头 */}
-      <path d="M19 16 H27 M24 12.5 L27.5 16 L24 19.5" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
-      {/* 右侧插座 */}
-      <rect x="29" y="8" width="8" height="16" rx="2.5" stroke="currentColor" strokeWidth="2.4" fill="none" />
+    <svg viewBox="0 0 44 32" fill="none" className={className}>
+      {/* 左侧插头主体 */}
+      <rect x="3" y="9" width="12" height="14" rx="3.5" fill="currentColor" />
+      <rect x="15" y="12.5" width="4.5" height="2.4" rx="1" fill="currentColor" />
+      <rect x="15" y="17.1" width="4.5" height="2.4" rx="1" fill="currentColor" />
+      {/* 插入方向箭头 */}
+      <path
+        d="M21 16 H29.5 M26 12 L30 16 L26 20"
+        stroke="currentColor"
+        strokeWidth="2.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      {/* 右侧接口插座 */}
+      <rect x="32" y="7.5" width="9" height="17" rx="3" stroke="currentColor" strokeWidth="2.6" fill="none" />
+      <line x1="36.5" y1="12" x2="36.5" y2="20" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" opacity="0.7" />
     </svg>
   );
 }
 
 /**
- * 纯图标：断开连接动作（插头分离 + 断开斜线）
+ * 纯图标：USB 断开连接动作（插头分离 + 断开斜线）
  */
-export function UnplugActionIcon({ className = 'w-7 h-7' }: { className?: string }) {
+export function UnplugActionIcon({ className = 'w-7 h-6' }: { className?: string }) {
   return (
-    <svg viewBox="0 0 36 32" fill="none" className={className}>
-      <rect x="3" y="11" width="9" height="10" rx="2.5" fill="currentColor" opacity="0.9" />
-      <path d="M12 14 H15 M12 18 H15" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
-      <rect x="24" y="11" width="9" height="10" rx="2.5" stroke="currentColor" strokeWidth="2.2" />
-      <path d="M21 14 H24 M21 18 H24" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
-      <path d="M14 25 L22 7" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" />
+    <svg viewBox="0 0 38 32" fill="none" className={className}>
+      <rect x="2.5" y="10.5" width="9.5" height="11" rx="2.8" fill="currentColor" opacity="0.92" />
+      <path d="M12 13.8 H15.5 M12 18.2 H15.5" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
+      <rect x="26" y="10.5" width="9.5" height="11" rx="2.8" stroke="currentColor" strokeWidth="2.4" />
+      <path d="M22.5 13.8 H26 M22.5 18.2 H26" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
+      <path d="M14.5 26 L23.5 6" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" />
     </svg>
   );
 }
@@ -768,7 +888,7 @@ export function UnplugActionIcon({ className = 'w-7 h-7' }: { className?: string
  */
 export function BleScanActionIcon({
   scanning,
-  className = 'w-8 h-8',
+  className = 'w-9 h-7',
 }: {
   scanning: boolean;
   className?: string;
@@ -776,21 +896,132 @@ export function BleScanActionIcon({
   if (scanning) {
     return (
       <svg viewBox="0 0 36 36" fill="none" className={className}>
-        <circle cx="18" cy="18" r="13" stroke="currentColor" strokeWidth="2.4" strokeDasharray="5 4" opacity="0.8" />
-        <rect x="12.5" y="12.5" width="11" height="11" rx="2.5" fill="currentColor" />
+        <circle
+          cx="18"
+          cy="18"
+          r="13.5"
+          stroke="currentColor"
+          strokeWidth="2.6"
+          strokeDasharray="6 4.5"
+          opacity="0.85"
+          className="origin-center animate-spin"
+          style={{ animationDuration: '3s' }}
+        />
+        <rect x="12.5" y="12.5" width="11" height="11" rx="2.8" fill="currentColor" />
       </svg>
     );
   }
   return (
-    <svg viewBox="0 0 40 32" fill="none" className={className}>
+    <svg viewBox="0 0 42 32" fill="none" className={className}>
       {/* 放大镜 */}
-      <circle cx="15" cy="14" r="9" stroke="currentColor" strokeWidth="2.5" />
-      <path d="M21.5 20.5 L27 26" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+      <circle cx="15" cy="14" r="9.5" stroke="currentColor" strokeWidth="2.6" />
+      <path d="M21.8 20.8 L27.5 26.5" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" />
       {/* 镜内蓝牙符 */}
-      <path d="M14.5 9 V19 L18 16 L11.5 11.8 M11.5 16.2 L18 12 L14.5 9" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
-      {/* 右侧无线信号弧 */}
-      <path d="M30 11 A 5 5 0 0 1 30 19" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" />
-      <path d="M34 8 A 9 9 0 0 1 34 22" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" opacity="0.75" />
+      <path
+        d="M14.5 8.8 V19.2 L18.4 16 L11.4 11.7 M11.4 16.3 L18.4 12 L14.5 8.8"
+        stroke="currentColor"
+        strokeWidth="2.1"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      {/* 右侧无线搜索弧 */}
+      <path d="M31 11 A 5.2 5.2 0 0 1 31 19" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
+      <path d="M35.5 7.5 A 9.8 9.8 0 0 1 35.5 22.5" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" opacity="0.75" />
+    </svg>
+  );
+}
+
+/**
+ * 纯图标：连接蓝牙设备动作（蓝牙符 + 指向连接箭头）
+ */
+export function BleConnectActionIcon({ className = 'w-7 h-6' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 34 28" fill="none" className={className}>
+      {/* 左侧蓝牙符 */}
+      <path
+        d="M10 5 V23 L16 18 L6.5 11 M6.5 17 L16 10 L10 5"
+        stroke="currentColor"
+        strokeWidth="2.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      {/* 右侧连接箭头 */}
+      <path
+        d="M19.5 14 H28.5 M24.8 10 L29 14 L24.8 18"
+        stroke="currentColor"
+        strokeWidth="2.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+/**
+ * 纯图标：断开蓝牙连接动作（蓝牙符 + 断开斜杠）
+ */
+export function BleUnplugActionIcon({ className = 'w-7 h-6' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 32 32" fill="none" className={className}>
+      <path
+        d="M15.5 6 V26 L22 20.5 L10 12 M10 20 L22 11.5 L15.5 6"
+        stroke="currentColor"
+        strokeWidth="2.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        opacity="0.85"
+      />
+      <path d="M6 26 L26 6" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/**
+ * 纯图标：蓝牙扫描空状态雷达插画（无文字，纯视觉引导）
+ */
+export function RadarEmptyGraphic({
+  scanning,
+  className = 'w-28 h-20',
+}: {
+  scanning: boolean;
+  className?: string;
+}) {
+  return (
+    <svg viewBox="0 0 120 84" fill="none" className={className}>
+      {scanning ? (
+        <>
+          <circle cx="60" cy="42" r="36" stroke="#818cf8" strokeWidth="2" strokeDasharray="6 6" opacity="0.35" />
+          <circle cx="60" cy="42" r="25" stroke="#6366f1" strokeWidth="2.2" opacity="0.55" className="animate-pulse" />
+          <circle cx="60" cy="42" r="15" fill="#e0e7ff" stroke="#4f46e5" strokeWidth="2.2" />
+          {/* 中心蓝牙符号 */}
+          <path
+            d="M59.5 34.5 V49.5 L64.8 45 L55.2 39 M55.2 45 L64.8 39 L59.5 34.5"
+            stroke="#4f46e5"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          {/* 雷达扫描亮点 */}
+          <circle cx="84" cy="24" r="3.5" fill="#f59e0b" className="animate-ping" />
+          <circle cx="84" cy="24" r="3.5" fill="#f59e0b" />
+          <circle cx="34" cy="54" r="2.8" fill="#10b981" opacity="0.8" />
+        </>
+      ) : (
+        <>
+          {/* 待机时柔和虚线圈 + 无线波纹与迷你蓝牙 */}
+          <circle cx="60" cy="42" r="30" stroke="#cbd5e1" strokeWidth="2" strokeDasharray="5 5" />
+          <circle cx="60" cy="42" r="17" fill="#f8fafc" stroke="#cbd5e1" strokeWidth="2" />
+          <path
+            d="M59.5 34.5 V49.5 L64.8 45 L55.2 39 M55.2 45 L64.8 39 L59.5 34.5"
+            stroke="#94a3b8"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <path d="M84 35 A 12 12 0 0 1 84 49" stroke="#cbd5e1" strokeWidth="2.4" strokeLinecap="round" />
+          <path d="M36 35 A 12 12 0 0 0 36 49" stroke="#cbd5e1" strokeWidth="2.4" strokeLinecap="round" />
+        </>
+      )}
     </svg>
   );
 }

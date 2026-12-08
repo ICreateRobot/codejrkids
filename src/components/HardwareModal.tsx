@@ -1,26 +1,29 @@
-import React, { useEffect, useState } from 'react';
-import { motion } from 'motion/react';
+import React, { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
-  X,
+  AlertTriangle,
+  ArrowRight,
   Bluetooth,
   BluetoothOff,
-  RefreshCw,
-  ExternalLink,
-  AlertTriangle,
   Check,
-  Loader2,
-  Settings,
-  Lock,
-  Radio,
+  ExternalLink,
   Globe,
   Link2,
+  Loader2,
+  Lock,
+  Settings2,
+  Sparkles,
   Usb,
+  X,
 } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { icqbotController, IcqbotSnapshot } from '../lib/icqbotProtocol';
 import {
+  BleConnectActionIcon,
   BleScanActionIcon,
+  BleUnplugActionIcon,
   ConnectionLinkDiagram,
+  RadarEmptyGraphic,
   RobotCompanionGraphic,
   SignalStrengthBars,
   UnplugActionIcon,
@@ -33,11 +36,14 @@ interface HardwareModalProps {
   onClose: () => void;
 }
 
+const BAUD_OPTIONS = [115200, 460800, 921600] as const;
+
 export function HardwareModal({ isOpen, onClose }: HardwareModalProps) {
   const [snapshot, setSnapshot] = useState<IcqbotSnapshot>(() => icqbotController.getSnapshot());
   const [selectedBaud, setSelectedBaud] = useState<number>(snapshot.serialState.baudRate || 115200);
   const [showBaudPicker, setShowBaudPicker] = useState(false);
   const [hasBleError, setHasBleError] = useState(false);
+  const [hideStaleScanDevices, setHideStaleScanDevices] = useState(false);
 
   useEffect(() => {
     setSnapshot(icqbotController.getSnapshot());
@@ -59,252 +65,367 @@ export function HardwareModal({ isOpen, onClose }: HardwareModalProps) {
     };
   }, []);
 
-  if (!isOpen) return null;
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
 
   const { serialState, bridgeStatus, scanDevices, isIcqbotChannelBound } = snapshot;
   const bridge = icqbotController.bridge;
+
+  // 串口连接成功时，先隐藏上一次遗留的蓝牙设备列表，直到重新扫描
+  const prevSerialConnectedRef = useRef(serialState.connected);
+  useEffect(() => {
+    if (!prevSerialConnectedRef.current && serialState.connected) {
+      setHideStaleScanDevices(true);
+    }
+    prevSerialConnectedRef.current = serialState.connected;
+  }, [serialState.connected]);
+
+  if (!isOpen) return null;
+
   const isBleConnected = bridgeStatus.bleState === 'CONNECTED';
   const isScanning = bridgeStatus.bleState === 'SCANNING';
   const isConnectingBle = bridgeStatus.bleState === 'CONNECTING';
+  const isFullyConnected = serialState.connected && isBleConnected;
+  const visibleScanDevices = hideStaleScanDevices && !isScanning ? [] : scanDevices;
 
   const handleConnectSerial = async () => {
     setHasBleError(false);
+    setShowBaudPicker(false);
+    setHideStaleScanDevices(true);
     bridge.setBaudRate(selectedBaud);
-    await bridge.connectSerial(selectedBaud);
+    const ok = await bridge.connectSerial(selectedBaud);
+    if (ok) {
+      setHideStaleScanDevices(true);
+    }
   };
 
   return (
-    <div className="fixed inset-0 z-[99990] flex items-center justify-center p-4">
-      <div
-        className="fixed inset-0 bg-slate-900/45 backdrop-blur-xs"
+    <div className="fixed inset-0 z-[99990] flex items-center justify-center p-4 select-none">
+      {/* Backdrop */}
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        className="fixed inset-0 bg-slate-900/45 backdrop-blur-sm"
         onClick={onClose}
       />
 
+      {/* Minimalist Modal Shell */}
       <motion.div
-        initial={{ opacity: 0, scale: 0.95, y: 12 }}
+        initial={{ opacity: 0, scale: 0.94, y: 14 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
-        exit={{ opacity: 0, scale: 0.95, y: 12 }}
-        transition={{ duration: 0.18 }}
-        className="relative w-full max-w-xl max-h-[88vh] bg-[#FFFDF9] rounded-3xl shadow-2xl border-4 border-amber-200 flex flex-col overflow-hidden z-10"
+        exit={{ opacity: 0, scale: 0.94, y: 14 }}
+        transition={{ type: 'spring', stiffness: 380, damping: 30 }}
+        className={cn(
+          'relative z-10 w-full max-w-[520px] max-h-[90vh] flex flex-col overflow-hidden rounded-[36px] bg-white shadow-[0_24px_60px_-12px_rgba(15,23,42,0.28)] border-4 transition-colors duration-300',
+          isFullyConnected ? 'border-emerald-300' : 'border-slate-100'
+        )}
       >
-        {/* Top Visual Chain Header (Zero Text) */}
-        <div className="bg-gradient-to-b from-amber-50/90 to-[#FFFDF9] px-5 pt-4 pb-3 border-b border-amber-100 flex items-center justify-between gap-2 shrink-0">
-          <div className="relative">
+        {/* Top Minimalist Header + Visual Link Status */}
+        <div
+          className={cn(
+            'relative px-6 pt-5 pb-4 shrink-0 transition-colors duration-300',
+            isFullyConnected
+              ? 'bg-gradient-to-b from-emerald-50/90 to-white'
+              : 'bg-gradient-to-b from-sky-50/70 to-white'
+          )}
+        >
+          {/* Floating Corner Icon Controls */}
+          <div className="flex items-center justify-between mb-3">
+            {/* Baud Rate Picker (Icon Only) */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setShowBaudPicker((v) => !v)}
+                disabled={serialState.connected}
+                aria-label="Baud Rate"
+                className={cn(
+                  'w-10 h-10 rounded-2xl flex items-center justify-center transition-all cursor-pointer',
+                  serialState.connected
+                    ? 'bg-slate-100/70 text-slate-300 cursor-not-allowed'
+                    : showBaudPicker
+                      ? 'bg-sky-500 text-white shadow-sm'
+                      : 'bg-white hover:bg-slate-50 text-slate-500 border border-slate-200/80 shadow-2xs active:scale-95'
+                )}
+              >
+                <Settings2 className="w-4.5 h-4.5" />
+              </button>
+
+              <AnimatePresence>
+                {showBaudPicker && !serialState.connected && (
+                  <motion.div
+                    initial={{ opacity: 0, scale: 0.92, y: -4 }}
+                    animate={{ opacity: 1, scale: 1, y: 0 }}
+                    exit={{ opacity: 0, scale: 0.92, y: -4 }}
+                    className="absolute left-0 top-12 z-30 bg-white rounded-2xl shadow-xl border border-slate-200 p-1.5 flex flex-col gap-1 min-w-[104px]"
+                  >
+                    {BAUD_OPTIONS.map((baud) => (
+                      <button
+                        key={baud}
+                        type="button"
+                        onClick={() => {
+                          setSelectedBaud(baud);
+                          setShowBaudPicker(false);
+                        }}
+                        className={cn(
+                          'px-3 py-1.5 rounded-xl text-xs font-black text-center cursor-pointer transition-colors tabular-nums',
+                          selectedBaud === baud
+                            ? 'bg-sky-500 text-white'
+                            : 'text-slate-600 hover:bg-slate-100'
+                        )}
+                      >
+                        {baud}
+                      </button>
+                    ))}
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+
+            {/* Close Button */}
             <button
               type="button"
-              onClick={() => setShowBaudPicker((v) => !v)}
-              disabled={serialState.connected}
-              aria-label="Baud Rate"
-              className="w-10 h-10 rounded-full bg-slate-100 hover:bg-slate-200 disabled:opacity-35 text-slate-500 flex items-center justify-center transition-colors cursor-pointer"
+              onClick={onClose}
+              aria-label="Close"
+              className="w-10 h-10 rounded-2xl bg-white hover:bg-rose-50 hover:text-rose-500 text-slate-400 border border-slate-200/80 shadow-2xs flex items-center justify-center transition-all active:scale-90 cursor-pointer"
             >
-              <Settings className="w-4 h-4" />
+              <X className="w-5 h-5 stroke-[2.5]" />
             </button>
-
-            {showBaudPicker && !serialState.connected && (
-              <div className="absolute left-0 top-12 z-20 bg-white rounded-2xl shadow-lg border border-slate-200 p-1.5 flex flex-col gap-1 min-w-[100px]">
-                {[115200, 460800, 921600].map((baud) => (
-                  <button
-                    key={baud}
-                    type="button"
-                    onClick={() => {
-                      setSelectedBaud(baud);
-                      setShowBaudPicker(false);
-                    }}
-                    className={cn(
-                      'px-3 py-1.5 rounded-xl text-xs font-bold text-center cursor-pointer transition-colors tabular-nums',
-                      selectedBaud === baud
-                        ? 'bg-sky-500 text-white'
-                        : 'text-slate-700 hover:bg-slate-100'
-                    )}
-                  >
-                    {baud}
-                  </button>
-                ))}
-              </div>
-            )}
           </div>
 
-          <div className="flex-1 min-w-0">
-            <ConnectionLinkDiagram
-              serialConnected={serialState.connected}
-              bleConnecting={isConnectingBle}
-              bleConnected={isBleConnected}
-            />
-          </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            className="w-10 h-10 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center transition-colors cursor-pointer shrink-0"
-            aria-label="关闭"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          {/* 3-Node Visual Relay Diagram */}
+          <ConnectionLinkDiagram
+            serialConnected={serialState.connected}
+            bleScanning={isScanning}
+            bleConnecting={isConnectingBle}
+            bleConnected={isBleConnected}
+          />
         </div>
 
-        {/* Pure Icon Body */}
-        <div className="flex-1 overflow-y-auto p-5 space-y-4 kid-scrollbar">
-          {/* Browser Unsupported (Pure Icons) */}
+        {/* Scrollable Pure-Icon Flow */}
+        <div className="flex-1 overflow-y-auto px-6 pb-5 pt-1 space-y-3 kid-scrollbar">
+          {/* Pure-Icon Error / Unsupported Indicators */}
           {!serialState.supported && (
-            <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 flex items-center justify-center gap-3 text-rose-500">
+            <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 flex items-center justify-center gap-4 text-rose-500">
               <Globe className="w-6 h-6" />
               <AlertTriangle className="w-6 h-6" />
-              <Usb className="w-6 h-6 opacity-60" />
+              <Usb className="w-6 h-6 opacity-50" />
             </div>
           )}
 
-          {/* Serial Error / Iframe Blocked (Pure Icons) */}
           {serialState.error && (
             <div className="p-3 rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-center gap-4 text-amber-600">
-              <div className="flex items-center gap-2">
-                <Usb className="w-6 h-6" />
-                <AlertTriangle className="w-6 h-6" />
-              </div>
+              <Usb className="w-6 h-6" />
+              <AlertTriangle className="w-6 h-6" />
               {serialState.iframeBlocked && typeof window !== 'undefined' && (
                 <a
                   href={window.location.href}
                   target="_blank"
                   rel="noopener noreferrer"
-                  aria-label="在新窗口打开"
-                  className="inline-flex items-center justify-center w-11 h-10 rounded-2xl bg-amber-500 hover:bg-amber-600 text-white shadow-xs transition-transform active:scale-95"
+                  aria-label="Open in new tab"
+                  className="inline-flex items-center justify-center w-11 h-9 rounded-xl bg-amber-500 hover:bg-amber-600 border-b-3 border-amber-700 active:border-b-0 active:translate-y-[2px] text-white transition-all"
                 >
-                  <ExternalLink className="w-5 h-5" />
+                  <ExternalLink className="w-4.5 h-4.5" />
                 </a>
               )}
             </div>
           )}
 
-          {/* BLE Error (Pure Icons) */}
           {hasBleError && (
-            <div className="p-2.5 rounded-2xl bg-rose-50 border border-rose-200 flex items-center justify-between px-4 text-rose-500">
-              <div className="flex items-center gap-2.5">
+            <div className="p-2.5 px-4 rounded-2xl bg-rose-50 border border-rose-200 flex items-center justify-between text-rose-500">
+              <div className="flex items-center gap-3">
                 <BluetoothOff className="w-5 h-5" />
                 <AlertTriangle className="w-5 h-5" />
               </div>
               <button
                 type="button"
                 onClick={() => setHasBleError(false)}
-                className="w-8 h-8 rounded-full hover:bg-rose-100 text-rose-500 flex items-center justify-center cursor-pointer"
-                aria-label="关闭提示"
+                aria-label="Dismiss"
+                className="w-8 h-8 rounded-xl hover:bg-rose-100 text-rose-500 flex items-center justify-center cursor-pointer transition-colors"
               >
-                <X className="w-4 h-4" />
+                <X className="w-4 h-4 stroke-[2.5]" />
               </button>
             </div>
           )}
 
-          {/* Step 1: USB Dongle */}
+          {/* STEP 1: USB Serial Dongle */}
           <div
             className={cn(
-              'rounded-2xl border-2 p-4 flex items-center justify-between gap-4 transition-colors',
+              'rounded-[28px] border-2 p-4 flex items-center justify-between gap-4 transition-all duration-300',
               serialState.connected
-                ? 'bg-emerald-50/50 border-emerald-300'
-                : 'bg-white border-sky-200 shadow-xs'
+                ? 'bg-emerald-50/60 border-emerald-200'
+                : 'bg-sky-50/40 border-sky-200 shadow-xs'
             )}
           >
-            <div className="flex items-center gap-4">
+            <div className="flex items-center gap-3.5">
+              {/* Step 1 Number / Check Badge */}
               <div
                 className={cn(
-                  'w-9 h-9 rounded-full flex items-center justify-center text-base font-black shrink-0',
+                  'w-10 h-10 rounded-2xl flex items-center justify-center text-base font-black shrink-0 transition-colors',
                   serialState.connected
                     ? 'bg-emerald-500 text-white'
-                    : 'bg-sky-500 text-white'
+                    : 'bg-sky-500 text-white shadow-xs'
                 )}
               >
                 {serialState.connected ? <Check className="w-5 h-5 stroke-[3]" /> : '1'}
               </div>
 
-              <UsbDongleGraphic connected={serialState.connected} className="w-14 h-14 shrink-0" />
+              {/* USB Dongle Visual */}
+              <div
+                className={cn(
+                  'w-16 h-16 rounded-2xl flex items-center justify-center shrink-0 transition-colors',
+                  serialState.connected
+                    ? 'bg-white border border-emerald-200'
+                    : 'bg-white border border-sky-100 shadow-2xs'
+                )}
+              >
+                <UsbDongleGraphic connected={serialState.connected} className="w-13 h-13" />
+              </div>
+
+              {/* Minimal Flow Indicator */}
+              <div className="hidden sm:flex items-center gap-1 text-slate-300" aria-hidden="true">
+                <ArrowRight
+                  className={cn(
+                    'w-5 h-5 transition-colors',
+                    serialState.connected ? 'text-emerald-400' : 'text-sky-300 animate-pulse'
+                  )}
+                />
+              </div>
             </div>
 
+            {/* Step 1 Action Button */}
             {!serialState.connected ? (
               <button
                 type="button"
                 onClick={handleConnectSerial}
                 disabled={!serialState.supported || serialState.connecting}
-                aria-label="连接 USB"
-                className="min-w-[96px] h-12 px-5 rounded-2xl bg-sky-500 hover:bg-sky-600 active:scale-95 disabled:opacity-50 text-white flex items-center justify-center shadow-sm cursor-pointer transition-transform"
+                aria-label="Connect USB"
+                className="min-w-[116px] h-14 px-5 rounded-2xl bg-sky-500 hover:bg-sky-400 border-b-4 border-sky-700 active:border-b-0 active:translate-y-[3px] disabled:opacity-45 disabled:active:translate-y-0 text-white flex items-center justify-center shadow-sm cursor-pointer transition-all"
               >
                 {serialState.connecting ? (
                   <Loader2 className="w-6 h-6 animate-spin" />
                 ) : (
-                  <UsbPlugActionIcon className="w-9 h-7" />
+                  <UsbPlugActionIcon className="w-10 h-8" />
                 )}
               </button>
             ) : (
               <button
                 type="button"
-                onClick={() => bridge.disconnectSerial('用户断开串口')}
-                aria-label="断开 USB"
-                className="min-w-[72px] h-11 px-4 rounded-2xl bg-rose-100 hover:bg-rose-200 active:scale-95 text-rose-600 flex items-center justify-center cursor-pointer transition-transform"
+                onClick={() => {
+                  setHideStaleScanDevices(true);
+                  bridge.disconnectSerial('用户断开串口');
+                }}
+                aria-label="Disconnect USB"
+                className="min-w-[88px] h-12 px-4 rounded-2xl bg-white hover:bg-rose-50 border-2 border-rose-200 active:scale-95 text-rose-500 flex items-center justify-center cursor-pointer transition-all"
               >
-                <UnplugActionIcon className="w-7 h-6" />
+                <UnplugActionIcon className="w-8 h-6" />
               </button>
             )}
           </div>
 
-          {/* Step 2: Bluetooth Robot */}
+          {/* STEP 2: Bluetooth Robot Scan & Connect */}
           <div
             className={cn(
-              'rounded-2xl border-2 p-4 space-y-3.5 transition-all',
+              'rounded-[28px] border-2 p-4 space-y-3.5 transition-all duration-300',
               !serialState.connected
-                ? 'bg-slate-50 border-slate-200 opacity-45 pointer-events-none'
+                ? 'bg-slate-50/80 border-slate-200/80 opacity-55 pointer-events-none'
                 : isBleConnected
-                  ? 'bg-emerald-50/50 border-emerald-300'
-                  : 'bg-white border-indigo-200 shadow-xs'
+                  ? 'bg-emerald-50/60 border-emerald-200'
+                  : 'bg-indigo-50/35 border-indigo-200 shadow-xs'
             )}
           >
             <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-4 min-w-0">
+              <div className="flex items-center gap-3.5 min-w-0">
+                {/* Step 2 Number / Lock / Check Badge */}
                 <div
                   className={cn(
-                    'w-9 h-9 rounded-full flex items-center justify-center text-base font-black shrink-0',
+                    'w-10 h-10 rounded-2xl flex items-center justify-center text-base font-black shrink-0 transition-colors',
                     isBleConnected
                       ? 'bg-emerald-500 text-white'
                       : serialState.connected
-                        ? 'bg-indigo-500 text-white'
+                        ? 'bg-indigo-500 text-white shadow-xs'
                         : 'bg-slate-300 text-white'
                   )}
                 >
                   {isBleConnected ? (
                     <Check className="w-5 h-5 stroke-[3]" />
                   ) : !serialState.connected ? (
-                    <Lock className="w-4 h-4" />
+                    <Lock className="w-4.5 h-4.5 stroke-[2.5]" />
                   ) : (
                     '2'
                   )}
                 </div>
 
-                <RobotCompanionGraphic
-                  state={isBleConnected ? 'connected' : isConnectingBle ? 'connecting' : 'idle'}
-                  className="w-14 h-14 shrink-0"
-                />
+                {/* Robot Visual */}
+                <motion.div
+                  animate={isBleConnected ? { y: [0, -3, 0] } : { y: 0 }}
+                  transition={
+                    isBleConnected ? { repeat: Infinity, duration: 2.2, ease: 'easeInOut' } : undefined
+                  }
+                  className={cn(
+                    'w-16 h-16 rounded-2xl flex items-center justify-center shrink-0 transition-colors',
+                    isBleConnected
+                      ? 'bg-white border border-emerald-200'
+                      : serialState.connected
+                        ? 'bg-white border border-indigo-100 shadow-2xs'
+                        : 'bg-slate-100 border border-slate-200'
+                  )}
+                >
+                  <RobotCompanionGraphic
+                    state={
+                      !serialState.connected
+                        ? 'locked'
+                        : isBleConnected
+                          ? 'connected'
+                          : isConnectingBle
+                            ? 'connecting'
+                            : 'idle'
+                    }
+                    className="w-13 h-13"
+                  />
+                </motion.div>
 
-                {isBleConnected && bridgeStatus.connectedName && (
-                  <span className="text-sm font-black text-emerald-800 truncate">
-                    {bridgeStatus.connectedName}
-                  </span>
+                {/* Connected Device Identifier Pill */}
+                {isBleConnected && (
+                  <div className="flex items-center gap-1.5 min-w-0 px-3 py-1.5 rounded-2xl bg-white border border-emerald-200 shadow-2xs">
+                    <Sparkles className="w-4 h-4 text-amber-400 shrink-0" />
+                    {bridgeStatus.connectedName && (
+                      <span className="text-sm font-black text-emerald-700 truncate">
+                        {bridgeStatus.connectedName}
+                      </span>
+                    )}
+                  </div>
                 )}
               </div>
 
+              {/* Step 2 Action Button */}
               {isBleConnected ? (
                 <div className="flex items-center gap-2 shrink-0">
                   {!isIcqbotChannelBound && (
                     <button
                       type="button"
                       onClick={() => bridge.setUuid('eee0', 'eee1', 'eee1')}
-                      aria-label="绑定通道"
-                      className="w-11 h-11 rounded-2xl bg-amber-100 hover:bg-amber-200 text-amber-700 flex items-center justify-center cursor-pointer"
+                      aria-label="Bind Channel"
+                      className="w-12 h-12 rounded-2xl bg-amber-100 hover:bg-amber-200 border-b-3 border-amber-300 active:border-b-0 active:translate-y-[2px] text-amber-700 flex items-center justify-center cursor-pointer transition-all"
                     >
-                      <RefreshCw className="w-5 h-5" />
+                      <Link2 className="w-5 h-5 stroke-[2.5]" />
                     </button>
                   )}
                   <button
                     type="button"
                     onClick={() => bridge.disconnectBle()}
-                    aria-label="断开蓝牙"
-                    className="min-w-[72px] h-11 px-4 rounded-2xl bg-rose-100 hover:bg-rose-200 active:scale-95 text-rose-600 flex items-center justify-center cursor-pointer transition-transform"
+                    aria-label="Disconnect Bluetooth"
+                    className="min-w-[88px] h-12 px-4 rounded-2xl bg-white hover:bg-rose-50 border-2 border-rose-200 active:scale-95 text-rose-500 flex items-center justify-center cursor-pointer transition-all"
                   >
-                    <UnplugActionIcon className="w-7 h-6" />
+                    <BleUnplugActionIcon className="w-7 h-7" />
                   </button>
                 </div>
               ) : (
@@ -315,34 +436,40 @@ export function HardwareModal({ isOpen, onClose }: HardwareModalProps) {
                     if (isScanning) {
                       void bridge.stopScan();
                     } else {
+                      setHideStaleScanDevices(false);
                       void bridge.startScan(8);
                     }
                   }}
                   disabled={!serialState.connected || isConnectingBle}
-                  aria-label={isScanning ? '停止搜索' : '搜索蓝牙'}
+                  aria-label={isScanning ? 'Stop Scan' : 'Scan Bluetooth'}
                   className={cn(
-                    'min-w-[96px] h-12 px-5 rounded-2xl text-white flex items-center justify-center shadow-sm cursor-pointer transition-transform active:scale-95 disabled:opacity-40',
-                    isScanning ? 'bg-amber-500 hover:bg-amber-600' : 'bg-indigo-500 hover:bg-indigo-600'
+                    'min-w-[116px] h-14 px-5 rounded-2xl text-white flex items-center justify-center shadow-sm cursor-pointer transition-all border-b-4 active:border-b-0 active:translate-y-[3px] disabled:opacity-40 disabled:active:translate-y-0',
+                    isScanning
+                      ? 'bg-amber-500 hover:bg-amber-400 border-amber-700'
+                      : 'bg-indigo-500 hover:bg-indigo-400 border-indigo-700'
                   )}
                 >
-                  <BleScanActionIcon scanning={isScanning} className="w-9 h-7" />
+                  <BleScanActionIcon scanning={isScanning} className="w-10 h-8" />
                 </button>
               )}
             </div>
 
-            {/* Scanned Device List (Pure Visual Rows) */}
+            {/* Discovered Bluetooth Devices (Pure Visual Rows) */}
             {!isBleConnected && serialState.connected && (
               <div className="max-h-52 overflow-y-auto space-y-2 pr-1 kid-scrollbar">
-                {scanDevices.length === 0 ? (
-                  <div className="py-5 rounded-2xl bg-slate-50 border border-dashed border-slate-200 flex items-center justify-center text-slate-300">
-                    {isScanning ? (
-                      <Radio className="w-8 h-8 text-indigo-400 animate-pulse" />
-                    ) : (
-                      <Bluetooth className="w-8 h-8 text-slate-300" />
+                {visibleScanDevices.length === 0 ? (
+                  <div
+                    className={cn(
+                      'py-3 rounded-2xl border-2 border-dashed flex items-center justify-center transition-colors',
+                      isScanning
+                        ? 'bg-indigo-50/60 border-indigo-200'
+                        : 'bg-white/80 border-slate-200'
                     )}
+                  >
+                    <RadarEmptyGraphic scanning={isScanning} className="w-32 h-20" />
                   </div>
                 ) : (
-                  scanDevices.map((dev) => {
+                  visibleScanDevices.map((dev) => {
                     const isLikelyIcqbot =
                       dev.name.toLowerCase().includes('icq') ||
                       dev.name.toLowerCase().includes('bk') ||
@@ -353,34 +480,39 @@ export function HardwareModal({ isOpen, onClose }: HardwareModalProps) {
                     const isThisConnecting =
                       isConnectingBle &&
                       bridgeStatus.connectingAddr.toLowerCase() === dev.addr.toLowerCase();
+                    const displayId = dev.name || dev.addr.slice(-5).toUpperCase();
 
                     return (
-                      <div
+                      <motion.div
                         key={dev.addr}
+                        initial={{ opacity: 0, y: 6 }}
+                        animate={{ opacity: 1, y: 0 }}
                         className={cn(
-                          'flex items-center justify-between gap-3 p-2.5 rounded-2xl border transition-colors',
+                          'flex items-center justify-between gap-3 p-2.5 rounded-2xl border-2 transition-colors',
                           isLikelyIcqbot
                             ? 'bg-emerald-50/70 border-emerald-200'
-                            : 'bg-slate-50 border-slate-200'
+                            : 'bg-white border-slate-200/80'
                         )}
                       >
                         <div className="flex items-center gap-3 min-w-0">
                           {isLikelyIcqbot ? (
-                            <RobotCompanionGraphic
-                              state={isThisConnecting ? 'connecting' : 'idle'}
-                              className="w-11 h-11 shrink-0"
-                            />
+                            <div className="w-11 h-11 rounded-xl bg-white border border-emerald-200 flex items-center justify-center shrink-0">
+                              <RobotCompanionGraphic
+                                state={isThisConnecting ? 'connecting' : 'idle'}
+                                className="w-10 h-10"
+                              />
+                            </div>
                           ) : (
-                            <div className="w-11 h-11 rounded-xl bg-white border border-slate-200 flex items-center justify-center text-indigo-500 shrink-0">
-                              <Bluetooth className="w-6 h-6" />
+                            <div className="w-11 h-11 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-center text-indigo-500 shrink-0">
+                              <Bluetooth className="w-5.5 h-5.5" />
                             </div>
                           )}
 
-                          <SignalStrengthBars rssi={dev.rssi} className="w-6 h-4 shrink-0" />
+                          <SignalStrengthBars rssi={dev.rssi} className="w-6 h-5 shrink-0" />
 
-                          {dev.name && (
-                            <span className="font-black text-slate-700 text-sm truncate">
-                              {dev.name}
+                          {displayId && (
+                            <span className="px-2.5 py-1 rounded-xl bg-white border border-slate-200/80 font-black text-slate-700 text-sm truncate">
+                              {displayId}
                             </span>
                           )}
                         </div>
@@ -392,21 +524,21 @@ export function HardwareModal({ isOpen, onClose }: HardwareModalProps) {
                             void bridge.connectBle(dev.addr, dev.addrType);
                           }}
                           disabled={isConnectingBle}
-                          aria-label={dev.name || dev.addr}
+                          aria-label={displayId}
                           className={cn(
-                            'min-w-[68px] h-10 px-4 rounded-xl text-white shrink-0 flex items-center justify-center cursor-pointer transition-transform active:scale-95 disabled:opacity-50',
+                            'min-w-[80px] h-11 px-4 rounded-xl text-white shrink-0 flex items-center justify-center cursor-pointer transition-all border-b-4 active:border-b-0 active:translate-y-[3px] disabled:opacity-45 disabled:active:translate-y-0',
                             isThisConnecting
-                              ? 'bg-amber-500'
-                              : 'bg-indigo-500 hover:bg-indigo-600'
+                              ? 'bg-amber-500 border-amber-700'
+                              : 'bg-indigo-500 hover:bg-indigo-400 border-indigo-700'
                           )}
                         >
                           {isThisConnecting ? (
                             <Loader2 className="w-5 h-5 animate-spin" />
                           ) : (
-                            <Link2 className="w-5 h-5 stroke-[2.6]" />
+                            <BleConnectActionIcon className="w-8 h-6" />
                           )}
                         </button>
-                      </div>
+                      </motion.div>
                     );
                   })
                 )}
@@ -415,20 +547,20 @@ export function HardwareModal({ isOpen, onClose }: HardwareModalProps) {
           </div>
         </div>
 
-        {/* Footer: Pure Icon Confirm Button */}
-        <div className="px-5 py-3.5 bg-amber-50/50 border-t border-amber-100 flex items-center justify-center shrink-0">
+        {/* Footer Confirm Button (Icon Only) */}
+        <div className="px-6 pb-5 pt-2 flex items-center justify-center shrink-0">
           <button
             type="button"
             onClick={onClose}
-            aria-label="完成"
+            aria-label="Done"
             className={cn(
-              'w-full max-w-xs h-11 rounded-2xl text-white flex items-center justify-center shadow-sm cursor-pointer transition-all active:scale-95',
-              isBleConnected
-                ? 'bg-emerald-500 hover:bg-emerald-600'
-                : 'bg-slate-700 hover:bg-slate-800'
+              'w-full max-w-[220px] h-12 rounded-2xl text-white flex items-center justify-center shadow-sm cursor-pointer transition-all border-b-4 active:border-b-0 active:translate-y-[3px]',
+              isFullyConnected
+                ? 'bg-emerald-500 hover:bg-emerald-400 border-emerald-700'
+                : 'bg-slate-600 hover:bg-slate-500 border-slate-800'
             )}
           >
-            <Check className="w-6 h-6 stroke-[3]" />
+            <Check className="w-7 h-7 stroke-[3]" />
           </button>
         </div>
       </motion.div>

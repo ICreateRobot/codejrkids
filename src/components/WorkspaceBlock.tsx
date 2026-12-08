@@ -7,6 +7,8 @@ import { getAssetUrl } from '../utils/assets';
 import { SOUND_EFFECTS } from '../utils/soundEffects';
 import {
   parseMotorAction,
+  DEFAULT_MOTOR_SPEED_LEVEL,
+  clampMotorSpeedLevel,
 } from '../lib/icqbotProtocol';
 
 interface Character {
@@ -44,7 +46,7 @@ const getDefaultValue = (type: BlockType): number => {
   if (type === 'SET_SPEED') return 2;
   if (type === 'GOTO_PAGE') return 2;
   if (type === 'LED_COLOR') return 2;
-  if (type === 'MOTOR_SPEED') return 180;
+  if (type === 'MOTOR_SPEED') return DEFAULT_MOTOR_SPEED_LEVEL;
   return 1;
 };
 
@@ -549,16 +551,16 @@ export const WorkspaceBlock: React.FC<WorkspaceBlockProps> = ({
               <div
                 onClick={(e) => {
                   e.stopPropagation();
-                  const currentVal = block.times !== undefined ? block.times : 180;
+                  const currentVal = clampMotorSpeedLevel(block.times !== undefined ? block.times : DEFAULT_MOTOR_SPEED_LEVEL);
                   const rect = e.currentTarget.getBoundingClientRect();
                   onOpenKeypad?.('motor_preset_speed', '', String(currentVal), (val) => {
                     const parsed = parseInt(val, 10);
-                    onTimesChange(block.id, Number.isNaN(parsed) ? 180 : Math.max(-255, Math.min(255, parsed)));
+                    onTimesChange(block.id, Number.isNaN(parsed) ? DEFAULT_MOTOR_SPEED_LEVEL : clampMotorSpeedLevel(parsed));
                   }, rect);
                 }}
                 className="px-2.5 py-0.5 min-w-[28px] text-center bg-white text-emerald-900 font-black text-[12px] font-mono rounded-full shadow-md border-2 border-emerald-400 hover:border-emerald-600 hover:scale-110 active:scale-95 transition-all cursor-pointer pointer-events-auto select-none"
               >
-                {block.times !== undefined ? block.times : 180}
+                {clampMotorSpeedLevel(block.times !== undefined ? block.times : DEFAULT_MOTOR_SPEED_LEVEL)}
               </div>
             )}
 

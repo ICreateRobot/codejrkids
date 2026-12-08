@@ -144,7 +144,7 @@ const StageCharacter = React.memo(function StageCharacter({
       const deltaPxX = moveEvent.clientX - startClientX;
       const deltaPxY = moveEvent.clientY - startClientY;
       
-      if (Math.abs(deltaPxX) > 3 || Math.abs(deltaPxY) > 3) {
+      if (Math.abs(deltaPxX) > 8 || Math.abs(deltaPxY) > 8) {
         hasMoved = true;
         if (longPressTimerRef.current) {
           clearTimeout(longPressTimerRef.current);
@@ -523,11 +523,9 @@ export const Stage = React.memo(function Stage({
 
     const updateScale = () => {
       if (!container) return;
-      const rect = container.getBoundingClientRect();
-      
       const padding = 48; // Increased padding to ensure frame stays well within bounds
-      const availableWidth = Math.max(100, rect.width - padding);
-      const availableHeight = Math.max(100, rect.height - padding);
+      const availableWidth = Math.max(100, container.clientWidth - padding);
+      const availableHeight = Math.max(100, container.clientHeight - padding);
 
       const scaleX = availableWidth / baseWidth;
       const scaleY = availableHeight / baseHeight;

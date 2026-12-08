@@ -327,6 +327,35 @@ export function clampSignedSpeed(val: number): number {
   return Math.max(-255, Math.min(255, n));
 }
 
+// ---------------------------------------------------------------------------
+// 电机速度档位映射 (1-9 档，0 为停止)
+// ---------------------------------------------------------------------------
+export const DEFAULT_MOTOR_SPEED_LEVEL = 5;
+
+export function clampMotorSpeedLevel(val: number): number {
+  const n = Math.round(Number(val));
+  if (Number.isNaN(n)) return DEFAULT_MOTOR_SPEED_LEVEL;
+  return Math.max(0, Math.min(9, n));
+}
+
+export function mapMotorSpeedLevel(level: number): number {
+  const clamped = clampMotorSpeedLevel(level);
+  if (clamped === 0) return 0;
+  // 1-9 档映射到 100 - 255 PWM 速度
+  const speedTable: Record<number, number> = {
+    1: 159,
+    2: 171,
+    3: 183,
+    4: 195,
+    5: 207,
+    6: 219,
+    7: 231,
+    8: 243,
+    9: 255,
+  };
+  return speedTable[clamped] ?? 180;
+}
+
 export function parseMotorAction(text?: string): MotorAction {
   if (!text) return 'fwd';
   const raw = text.trim().toLowerCase();

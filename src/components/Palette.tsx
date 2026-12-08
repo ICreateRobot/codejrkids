@@ -3,7 +3,7 @@ import { motion } from 'motion/react';
 import { Trash2 } from 'lucide-react';
 import { BLOCK_DEFS, BlockType, BlockCategory } from '../blocks';
 import { VisualBlock } from './VisualBlock';
-import { cn } from '../lib/utils';
+import { cn, getUiScale } from '../lib/utils';
 import { getAssetUrl } from '../utils/assets';
 
 interface PaletteProps {
@@ -108,10 +108,11 @@ export function Palette({ onDragStart, onRecordClick, onDeleteRecording, recordi
 
   const handleMouseEnter = (e: React.MouseEvent<HTMLDivElement>, text: string) => {
     const rect = e.currentTarget.getBoundingClientRect();
+    const uiScale = getUiScale();
     setHoveredTooltip({
       text,
-      x: rect.left + rect.width / 2,
-      top: rect.top,
+      x: (rect.left + rect.width / 2) / uiScale,
+      top: rect.top / uiScale,
     });
   };
 

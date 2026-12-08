@@ -8,7 +8,7 @@ import {
 import { getAssetUrl } from '../utils/assets';
 import { SceneThumbnail } from './SceneThumbnail';
 import { SOUND_EFFECTS, playSoundEffect, ANIMAL_SOUNDS, VEHICLE_SOUNDS, SPECIAL_SOUNDS } from '../utils/soundEffects';
-import { cn } from '../lib/utils';
+import { cn, getUiScale } from '../lib/utils';
 import {
   TILT_OPTIONS,
   PHOTO_OPTIONS,
@@ -16,7 +16,9 @@ import {
   BUTTON_OPTIONS,
   LED_COLORS,
   MotorAction,
-  clampSignedSpeed,
+  DEFAULT_MOTOR_SPEED_LEVEL,
+  clampMotorSpeedLevel,
+  mapMotorSpeedLevel,
   parseMotorAction,
 } from '../lib/icqbotProtocol';
 
@@ -95,7 +97,8 @@ export function KidKeypad({ isOpen, mode, title, initialValue, anchorRect, onClo
       if (mode === 'number' || mode === 'text') {
         setValue('');
       } else if (mode === 'motor_preset_speed') {
-        setValue(initialValue || '180');
+        const parsed = parseInt(initialValue, 10);
+        setValue(String(Number.isNaN(parsed) ? DEFAULT_MOTOR_SPEED_LEVEL : clampMotorSpeedLevel(parsed)));
         setHasTypedSpeedDigits(false);
       } else {
         setValue(initialValue);
@@ -109,24 +112,33 @@ export function KidKeypad({ isOpen, mode, title, initialValue, anchorRect, onClo
     if (isOpen) {
       const updatePosition = () => {
         const { width: keypadWidth, height: keypadHeight } = getKeypadDimensions(mode);
+        const uiScale = getUiScale();
+        const viewportW = window.innerWidth / uiScale;
+        const viewportH = window.innerHeight / uiScale;
+        const scrollY = window.scrollY / uiScale;
 
         if (anchorRect) {
-          let left = anchorRect.left + anchorRect.width / 2 - keypadWidth / 2;
-          left = Math.max(8, Math.min(left, window.innerWidth - keypadWidth - 8));
+          const aLeft = anchorRect.left / uiScale;
+          const aTop = anchorRect.top / uiScale;
+          const aBottom = anchorRect.bottom / uiScale;
+          const aWidth = anchorRect.width / uiScale;
 
-          let top = anchorRect.bottom + 10 + window.scrollY;
+          let left = aLeft + aWidth / 2 - keypadWidth / 2;
+          left = Math.max(8, Math.min(left, viewportW - keypadWidth - 8));
+
+          let top = aBottom + 10 + scrollY;
           let placement = 'bottom';
 
-          if (anchorRect.bottom + keypadHeight + 24 > window.innerHeight) {
-            top = Math.max(8 + window.scrollY, anchorRect.top - keypadHeight - 10 + window.scrollY);
+          if (aBottom + keypadHeight + 24 > viewportH) {
+            top = Math.max(8 + scrollY, aTop - keypadHeight - 10 + scrollY);
             placement = 'top';
           }
 
-          const arrowLeft = anchorRect.left + anchorRect.width / 2 - left;
+          const arrowLeft = aLeft + aWidth / 2 - left;
           setCoords({ top, left, arrowLeft, placement, isReady: true });
         } else {
-          const top = window.innerHeight / 2 - keypadHeight / 2 + window.scrollY;
-          const left = window.innerWidth / 2 - keypadWidth / 2;
+          const top = viewportH / 2 - keypadHeight / 2 + scrollY;
+          const left = viewportW / 2 - keypadWidth / 2;
           setCoords({ top, left, arrowLeft: keypadWidth / 2, placement: 'center', isReady: true });
         }
       };
@@ -333,11 +345,12 @@ export function KidKeypad({ isOpen, mode, title, initialValue, anchorRect, onClo
                           whileTap={{ scale: 0.9 }}
                           onMouseEnter={(e) => {
                             const rect = e.currentTarget.getBoundingClientRect();
+                            const uiScale = getUiScale();
                             setHoveredSound({
                               id: sound.id,
                               name: sound.name,
-                              x: rect.left + rect.width / 2,
-                              y: rect.top
+                              x: (rect.left + rect.width / 2) / uiScale,
+                              y: rect.top / uiScale
                             });
                           }}
                           onMouseLeave={() => setHoveredSound(null)}
@@ -814,79 +827,43 @@ export function KidKeypad({ isOpen, mode, title, initialValue, anchorRect, onClo
               })()
             ) : mode === 'motor_preset_speed' ? (
               (() => {
-                const isNeg = value.startsWith('-');
-                const absDigits = value.replace('-', '');
-                const numericPreview = value === '' || value === '-' ? 0 : clampSignedSpeed(parseInt(value, 10));
-
-                const toggleSign = () => {
-                  if (isNeg) {
-                    setValue(absDigits);
-                  } else {
-                    setValue(absDigits ? `-${absDigits}` : '-');
-                  }
-                };
+                const numericLevel = value === '' ? 0 : clampMotorSpeedLevel(parseInt(value, 10));
+                const mappedPwm = mapMotorSpeedLevel(numericLevel);
 
                 const pressDigit = (d: string) => {
-                  if (!hasTypedSpeedDigits) {
-                    setHasTypedSpeedDigits(true);
-                    setValue(isNeg ? `-${d}` : d);
-                    return;
-                  }
-                  if (absDigits === '0') {
-                    setValue(isNeg ? `-${d}` : d);
-                    return;
-                  }
-                  if (absDigits.length < 3) {
-                    setValue(`${isNeg ? '-' : ''}${absDigits}${d}`);
-                  }
+                  setHasTypedSpeedDigits(true);
+                  setValue(d);
                 };
 
                 const pressBackspace = () => {
-                  if (!hasTypedSpeedDigits) {
-                    setHasTypedSpeedDigits(true);
-                    setValue(isNeg ? '-' : '');
-                    return;
-                  }
-                  if (value.length > 0) {
-                    setValue(value.slice(0, -1));
-                  }
+                  setHasTypedSpeedDigits(true);
+                  setValue('');
                 };
 
                 const confirmSpeed = () => {
                   const parsed = parseInt(value, 10);
-                  const clamped = Number.isNaN(parsed) ? 0 : clampSignedSpeed(parsed);
-                  onConfirm(String(clamped));
+                  const level = Number.isNaN(parsed) ? 0 : clampMotorSpeedLevel(parsed);
+                  onConfirm(String(level));
                   onClose();
                 };
 
                 return (
                   <div className="flex flex-col gap-2 w-full">
                     <div className="bg-white border border-emerald-200 rounded-xl px-2.5 py-1.5 flex items-center justify-between min-h-[40px] shadow-inner">
-                      <button
-                        type="button"
-                        onClick={toggleSign}
-                        className={cn(
-                          "px-2 py-1 rounded-lg font-black text-sm border transition-colors cursor-pointer",
-                          isNeg
-                            ? "bg-orange-500 text-white border-orange-600"
-                            : "bg-emerald-100 text-emerald-800 border-emerald-300 hover:bg-emerald-200"
-                        )}
-                      >
-                        +/-
-                      </button>
-
                       <div className="flex items-center gap-1.5">
-                        {numericPreview > 0 ? (
+                        {numericLevel > 0 ? (
                           <ArrowUp className="w-4 h-4 text-emerald-600 stroke-[3]" />
-                        ) : numericPreview < 0 ? (
-                          <ArrowDown className="w-4 h-4 text-orange-500 stroke-[3]" />
                         ) : (
                           <OctagonX className="w-4 h-4 text-rose-500 stroke-[2.5]" />
                         )}
-                        <span className="text-xl font-extrabold font-mono text-slate-800 tracking-wide tabular-nums">
-                          {value === '' ? '0' : value}
+                        <span className="text-xs font-bold text-slate-400 font-mono">
+                          ({mappedPwm})
                         </span>
                       </div>
+
+                      <span className="text-xl font-extrabold font-mono text-slate-800 tracking-wide tabular-nums">
+                        {value === '' ? '0' : value}
+                      </span>
                     </div>
 
                     <div className="grid grid-cols-3 gap-1.5">

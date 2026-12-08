@@ -31,14 +31,17 @@ export function detachBlock(stacks: Stack[], stackId: string, blockId: string): 
 }
 
 export function attachBlock(stacks: Stack[], targetContainerId: string, insertAfterId: string, blocksToAttach: BlockInstance[]): Stack[] {
-  // Trigger blocks (Start on Flag, Start on Tap, Start on Bump, Receive Message) cannot attach AFTER any block!
-  if (blocksToAttach.length > 0 && isTriggerBlock(blocksToAttach[0].type)) {
-    return stacks;
-  }
-
   if (insertAfterId.startsWith('prepend-')) {
     return sanitizeStacks(stacks.map(stack => {
       if (stack.id === targetContainerId) {
+        if (
+          blocksToAttach.length > 0 &&
+          isTriggerBlock(blocksToAttach[0].type) &&
+          stack.blocks.length > 0 &&
+          isTriggerBlock(stack.blocks[0].type)
+        ) {
+          return stack;
+        }
         return {
           ...stack,
           blocks: [...blocksToAttach, ...stack.blocks]
@@ -46,6 +49,11 @@ export function attachBlock(stacks: Stack[], targetContainerId: string, insertAf
       }
       return stack;
     }));
+  }
+
+  // Trigger blocks (Start on Flag, Start on Tap, Start on Bump, Receive Message) cannot attach AFTER any block!
+  if (blocksToAttach.length > 0 && isTriggerBlock(blocksToAttach[0].type)) {
+    return stacks;
   }
 
   let isInner = false;
