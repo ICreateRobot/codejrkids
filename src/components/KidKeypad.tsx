@@ -76,7 +76,7 @@ function getKeypadDimensions(mode: KeypadMode): { width: number; height: number 
     case 'TILT': return { width: 210, height: 140 };
     case 'PHOTO': return { width: 240, height: 132 };
     case 'voice_cmd': return { width: 260, height: 196 };
-    case 'hw_button': return { width: 244, height: 84 };
+    case 'hw_button': return { width: 144, height: 84 };
     case 'motor_single': return { width: 232, height: 92 };
     case 'motor_preset_speed': return { width: 176, height: 248 };
     case 'led_color': return { width: 224, height: 224 };
@@ -746,7 +746,7 @@ export function KidKeypad({ isOpen, mode, title, initialValue, anchorRect, onClo
                 })}
               </div>
             ) : mode === 'hw_button' ? (
-              <div className="grid grid-cols-4 gap-1.5 w-full">
+              <div className="grid grid-cols-2 gap-2 w-full">
                 {BUTTON_OPTIONS.map((opt) => {
                   const isSelected = (value || '1:0') === opt.id;
                   const iconPath = opt.buttonIndex === 2 ? '/icons/button-2.svg' : '/icons/button-1.svg';

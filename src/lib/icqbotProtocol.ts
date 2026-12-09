@@ -51,12 +51,12 @@ export interface TiltOptionDef {
 }
 
 export const TILT_OPTIONS: TiltOptionDef[] = [
-  { id: 'option_1', code: 2, label: '向后倾斜 (Tilt Back)', shortLabel: '向后', icon: '/icons/tilt-b.svg' },
-  { id: 'option_2', code: 1, label: '向前倾斜 (Tilt Forward)', shortLabel: '向前', icon: '/icons/tilt-f.svg' },
-  { id: 'option_3', code: 3, label: '向左倾斜 (Tilt Left)', shortLabel: '向左', icon: '/icons/tilt-l.svg' },
-  { id: 'option_4', code: 0, label: '水平 (Level)', shortLabel: '水平', icon: '/icons/tilt-level.svg' },
-  { id: 'option_5', code: 4, label: '向右倾斜 (Tilt Right)', shortLabel: '向右', icon: '/icons/tilt-r.svg' },
-  { id: 'option_6', code: 9, label: '晃动 (Shake)', shortLabel: '晃动', icon: '/icons/tilt-shak.svg' },
+  { id: 'option_1', code: 2, label: '向后倾斜 (Tilt Back)', shortLabel: 'Tilt Back', icon: '/icons/tilt-b.svg' },
+  { id: 'option_2', code: 1, label: '向前倾斜 (Tilt Forward)', shortLabel: 'Tilt Forward', icon: '/icons/tilt-f.svg' },
+  { id: 'option_3', code: 3, label: '向左倾斜 (Tilt Left)', shortLabel: 'Tilt Left', icon: '/icons/tilt-l.svg' },
+  { id: 'option_4', code: 0, label: '水平 (Level)', shortLabel: 'Level', icon: '/icons/tilt-level.svg' },
+  { id: 'option_5', code: 4, label: '向右倾斜 (Tilt Right)', shortLabel: 'Tilt Right', icon: '/icons/tilt-r.svg' },
+  { id: 'option_6', code: 9, label: '晃动 (Shake)', shortLabel: 'Shake', icon: '/icons/tilt-shak.svg' },
 ];
 
 export interface PhotoOptionDef {
@@ -72,28 +72,28 @@ export const PHOTO_OPTIONS: PhotoOptionDef[] = [
   {
     id: 'near',
     label: '近距离 / 强反射 (Near)',
-    shortLabel: '近',
+    shortLabel: 'Near',
     icon: '/icons/light-n.svg',
     match: (_port, v) => v > 0 && v <= 4,
   },
   {
     id: 'medium',
     label: '中距离 (Medium)',
-    shortLabel: '中',
+    shortLabel: 'Medium',
     icon: '/icons/light-m.svg',
     match: (_port, v) => v > 4 && v <= 8,
   },
   {
     id: 'far',
     label: '远距离 / 无遮挡 (Far)',
-    shortLabel: '远',
+    shortLabel: 'Far',
     icon: '/icons/light-f.svg',
     match: (_port, v) => v > 8,
   },
   {
     id: 'dark_1',
     label: '端口1 黑线/暗 (Port 1 Dark)',
-    shortLabel: 'P1暗',
+    shortLabel: 'P1 Dark',
     icon: '/icons/light-b1.svg',
     port: 1,
     match: (port, v) => port === 1 && v > 5,
@@ -101,7 +101,7 @@ export const PHOTO_OPTIONS: PhotoOptionDef[] = [
   {
     id: 'dark_2',
     label: '端口2 黑线/暗 (Port 2 Dark)',
-    shortLabel: 'P2暗',
+    shortLabel: 'P2 Dark',
     icon: '/icons/light-b2.svg',
     port: 2,
     match: (port, v) => port === 2 && v > 5,
@@ -109,7 +109,7 @@ export const PHOTO_OPTIONS: PhotoOptionDef[] = [
   {
     id: 'light_1',
     label: '端口1 白色/亮 (Port 1 Light)',
-    shortLabel: 'P1亮',
+    shortLabel: 'P1 Light',
     icon: '/icons/light-w1.svg',
     port: 1,
     match: (port, v) => port === 1 && v <= 5,
@@ -117,7 +117,7 @@ export const PHOTO_OPTIONS: PhotoOptionDef[] = [
   {
     id: 'light_2',
     label: '端口2 白色/亮 (Port 2 Light)',
-    shortLabel: 'P2亮',
+    shortLabel: 'P2 Light',
     icon: '/icons/light-w2.svg',
     port: 2,
     match: (port, v) => port === 2 && v <= 5,
@@ -133,18 +133,18 @@ export interface VoiceCommandDef {
 }
 
 export const VOICE_COMMANDS: VoiceCommandDef[] = [
-  { code: 0x1e, hex: '0x1E', label: '向左 (Left)', shortLabel: '向左', icon: '/icons/voice-left.svg' },
-  { code: 0x1f, hex: '0x1F', label: '向右 (Right)', shortLabel: '向右', icon: '/icons/voice-right.svg' },
-  { code: 0x20, hex: '0x20', label: '向上 (Up)', shortLabel: '向上', icon: '/icons/voice-up.svg' },
-  { code: 0x21, hex: '0x21', label: '向下 (Down)', shortLabel: '向下', icon: '/icons/voice-down.svg' },
-  { code: 0x24, hex: '0x24', label: '跳跃 (Jump)', shortLabel: '跳跃', icon: '/icons/voice-jump.svg' },
-  { code: 0x25, hex: '0x25', label: '回家 (Home)', shortLabel: '回家', icon: '/icons/voice-home.svg' },
-  { code: 0x26, hex: '0x26', label: '停止 (Stop)', shortLabel: '停止', icon: '/icons/voice-stop.svg' },
-  { code: 0x03, hex: '0x03', label: '左转 (Turn Left)', shortLabel: '左转', icon: '/icons/voice-turn-left.svg' },
-  { code: 0x04, hex: '0x04', label: '右转 (Turn Right)', shortLabel: '右转', icon: '/icons/voice-turn-right.svg' },
-  { code: 0x31, hex: '0x31', label: '自学习命令词一', shortLabel: '词一', icon: '/icons/voice-word-1.svg' },
-  { code: 0x32, hex: '0x32', label: '自学习命令词二', shortLabel: '词二', icon: '/icons/voice-word-2.svg' },
-  { code: 0x33, hex: '0x33', label: '自学习命令词三', shortLabel: '词三', icon: '/icons/voice-word-3.svg' },
+  { code: 0x1e, hex: '0x1E', label: '向左 (Left)', shortLabel: 'Left', icon: '/icons/voice-left.svg' },
+  { code: 0x1f, hex: '0x1F', label: '向右 (Right)', shortLabel: 'Right', icon: '/icons/voice-right.svg' },
+  { code: 0x20, hex: '0x20', label: '向上 (Up)', shortLabel: 'Up', icon: '/icons/voice-up.svg' },
+  { code: 0x21, hex: '0x21', label: '向下 (Down)', shortLabel: 'Down', icon: '/icons/voice-down.svg' },
+  { code: 0x24, hex: '0x24', label: '跳跃 (Jump)', shortLabel: 'Jump', icon: '/icons/voice-jump.svg' },
+  { code: 0x25, hex: '0x25', label: '回家 (Home)', shortLabel: 'Home', icon: '/icons/voice-home.svg' },
+  { code: 0x26, hex: '0x26', label: '停止 (Stop)', shortLabel: 'Stop', icon: '/icons/voice-stop.svg' },
+  { code: 0x03, hex: '0x03', label: '左转 (Turn Left)', shortLabel: 'Turn Left', icon: '/icons/voice-turn-left.svg' },
+  { code: 0x04, hex: '0x04', label: '右转 (Turn Right)', shortLabel: 'Turn Right', icon: '/icons/voice-turn-right.svg' },
+  { code: 0x31, hex: '0x31', label: '自学习命令词一', shortLabel: 'Word 1', icon: '/icons/voice-word-1.svg' },
+  { code: 0x32, hex: '0x32', label: '自学习命令词二', shortLabel: 'Word 2', icon: '/icons/voice-word-2.svg' },
+  { code: 0x33, hex: '0x33', label: '自学习命令词三', shortLabel: 'Word 3', icon: '/icons/voice-word-3.svg' },
 ];
 
 export interface ButtonOptionDef {
@@ -156,10 +156,8 @@ export interface ButtonOptionDef {
 }
 
 export const BUTTON_OPTIONS: ButtonOptionDef[] = [
-  { id: '1:0', buttonIndex: 1, state: 0, label: '按键 1 按下 (Key 1 Press)', shortLabel: 'K1按下' },
-  { id: '1:1', buttonIndex: 1, state: 1, label: '按键 1 松开 (Key 1 Release)', shortLabel: 'K1松开' },
-  { id: '2:0', buttonIndex: 2, state: 0, label: '按键 2 按下 (Key 2 Press)', shortLabel: 'K2按下' },
-  { id: '2:1', buttonIndex: 2, state: 1, label: '按键 2 松开 (Key 2 Release)', shortLabel: 'K2松开' },
+  { id: '1:0', buttonIndex: 1, state: 0, label: '按键 1 按下 (Key 1 Press)', shortLabel: 'K1 Press' },
+  { id: '2:0', buttonIndex: 2, state: 0, label: '按键 2 按下 (Key 2 Press)', shortLabel: 'K2 Press' },
 ];
 
 export interface LedColorDef {
