@@ -3,7 +3,7 @@ import {
   Play, Square, RotateCcw, Image as ImageIcon, 
   Settings2, Plus, Flag, Trash2, Rocket, Brush, X, Grid, Pencil, Monitor, Save, FolderOpen,
   Menu, ExternalLink, Globe, MessageSquarePlus, Mail, BookOpen, Undo2, Redo2, Video, Copy, Info,
-  Usb, Bot, Check
+  Usb, Bluetooth
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { Stage } from './components/Stage';
@@ -2006,33 +2006,67 @@ export default function App() {
           <button
             onClick={() => setIsHardwareModalOpen(true)}
             className={cn(
-              "relative flex items-center gap-1.5 px-2.5 py-1.5 rounded-2xl border-2 transition-all hover:scale-105 active:scale-95 cursor-pointer shadow-xs",
+              "relative flex items-center gap-2.5 h-12 px-3.5 rounded-2xl border-2 transition-all hover:scale-105 active:scale-95 cursor-pointer shadow-sm",
               hwSnapshot.bridgeStatus.bleState === 'CONNECTED'
                 ? "bg-emerald-50 border-emerald-400 text-emerald-700"
                 : hwSnapshot.serialState.connected
-                  ? "bg-amber-50 border-amber-400 text-amber-700"
-                  : "bg-slate-50 border-slate-200 text-slate-400 hover:border-orange-300"
+                  ? "bg-amber-50/90 border-amber-400 text-amber-700"
+                  : "bg-slate-50 border-slate-300 text-slate-500 hover:border-orange-300"
             )}
-            title="连接硬件"
-            aria-label="连接硬件"
+            title="Connect Hardware"
+            aria-label="Connect Hardware"
           >
-            <img className="w-7 h-7 object-contain" src={getAssetUrl("UI/bleCon.png")} alt="Hardware" />
-            <div className="flex items-center gap-1">
-              <Usb
+            <img className="w-8 h-8 object-contain shrink-0" src={getAssetUrl("UI/bleCon.png")} alt="Hardware" />
+            <div className="flex items-center gap-1.5">
+              {/* Serial (USB) Status Badge */}
+              <div
                 className={cn(
-                  "w-4 h-4",
-                  hwSnapshot.serialState.connected ? "text-emerald-600" : "text-slate-300"
+                  "relative w-8 h-8 rounded-xl border flex items-center justify-center transition-colors",
+                  hwSnapshot.serialState.connected
+                    ? "bg-emerald-500 border-emerald-600 text-white shadow-2xs"
+                    : "bg-white border-slate-300 text-slate-400"
                 )}
-              />
-              <Bot
+              >
+                <Usb className="w-4.5 h-4.5 stroke-[2.4]" />
+                <span
+                  className={cn(
+                    "absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full border-2 border-white",
+                    hwSnapshot.serialState.connected ? "bg-emerald-400" : "bg-slate-300"
+                  )}
+                />
+              </div>
+
+              {/* Bluetooth (BLE) Status Badge */}
+              <div
                 className={cn(
-                  "w-4 h-4",
-                  hwSnapshot.bridgeStatus.bleState === 'CONNECTED' ? "text-emerald-600" : "text-slate-300"
+                  "relative w-8 h-8 rounded-xl border flex items-center justify-center transition-colors",
+                  hwSnapshot.bridgeStatus.bleState === 'CONNECTED'
+                    ? "bg-emerald-500 border-emerald-600 text-white shadow-2xs"
+                    : hwSnapshot.bridgeStatus.bleState === 'CONNECTING' ||
+                        hwSnapshot.autoConnectState.status === 'connecting'
+                      ? "bg-amber-400 border-amber-500 text-white animate-pulse"
+                      : hwSnapshot.serialState.connected &&
+                          hwSnapshot.autoConnectState.status === 'failed'
+                        ? "bg-rose-50 border-rose-300 text-rose-500"
+                        : "bg-white border-slate-300 text-slate-400"
                 )}
-              />
-              {hwSnapshot.bridgeStatus.bleState === 'CONNECTED' && (
-                <Check className="w-3.5 h-3.5 text-emerald-600 stroke-[3]" />
-              )}
+              >
+                <Bluetooth className="w-4.5 h-4.5 stroke-[2.4]" />
+                <span
+                  className={cn(
+                    "absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full border-2 border-white",
+                    hwSnapshot.bridgeStatus.bleState === 'CONNECTED'
+                      ? "bg-emerald-400"
+                      : hwSnapshot.bridgeStatus.bleState === 'CONNECTING' ||
+                          hwSnapshot.autoConnectState.status === 'connecting'
+                        ? "bg-amber-300"
+                        : hwSnapshot.serialState.connected &&
+                            hwSnapshot.autoConnectState.status === 'failed'
+                          ? "bg-rose-500"
+                          : "bg-slate-300"
+                  )}
+                />
+              </div>
             </div>
           </button>
         </div>
