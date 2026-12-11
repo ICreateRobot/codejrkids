@@ -1,4 +1,5 @@
 import {
+  AutoConnectStateInfo,
   Esp32BleBridge,
   BleRxPacket,
   BridgeStatus,
@@ -217,6 +218,7 @@ export interface IcqbotSensorEvent {
 export interface IcqbotSnapshot {
   serialState: SerialConnectionState;
   bridgeStatus: BridgeStatus;
+  autoConnectState: AutoConnectStateInfo;
   scanDevices: BleScanDevice[];
   gattServices: GattService[];
   logs: LogEntry[];
@@ -569,6 +571,7 @@ class IcqbotController {
     return {
       serialState: this.bridge.getSerialState(),
       bridgeStatus: this.bridge.status,
+      autoConnectState: this.bridge.getAutoConnectState(),
       scanDevices: this.bridge.scanDevices.filter(matchesBleScanFilter),
       gattServices: this.bridge.gattServices,
       logs: this.bridge.logs,

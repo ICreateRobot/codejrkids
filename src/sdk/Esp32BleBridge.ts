@@ -3,17 +3,20 @@
  *
  * 适用场景：
  *   可将本文件直接复制到任何 Web 前端项目（React / Vue / Svelte / Next.js / 原生 Vite TS）中引入使用，
- *   完整封装 Web Serial 连接、ESP32-C3 扫描/连接 BK3432、GATT 绑定、HEX/UTF-8 双向收发、
- *   RAW 透传模式、断线自动重连、NVS 开机自连及日志管理等全部能力。
+ *   完整封装 Web Serial 连接、ESP32-C3 扫描/连接 BK3432、记忆 Public Address 与连串口自动连接、
+ *   忘记已保存设备、GATT 绑定、HEX/UTF-8 双向收发、RAW 透传模式及日志管理等全部可用固件功能。
  *
  * 快速示例：
  *   import { Esp32BleBridge } from './Esp32BleBridge';
  *
  *   const bridge = new Esp32BleBridge();
  *   bridge.on('data', (pkt) => console.log('收到蓝牙数据:', pkt.hex, pkt.text));
+ *   bridge.on('autoConnectState', (s) => console.log('自动连接状态:', s));
  *   await bridge.connectSerial(115200);
- *   await bridge.connectBleAndWait('AA:BB:CC:DD:EE:FF');
- *   await bridge.sendHex('AA 55 01 00 FF');
+ *   // 若 ESP32-C3 已记住设备 Public Address，连上串口后会自动连接并通过 autoConnectState 返回结果；
+ *   // 首次连接可调用：
+ *   // await bridge.connectBleAndWait('AA:BB:CC:DD:EE:FF', 0);
+ *   // await bridge.rememberDevice(); // 记住当前蓝牙设备的 Public Address
  */
 
 // ---------------------------------------------------------------------------
@@ -24,6 +27,7 @@ export type BleState = 'IDLE' | 'SCANNING' | 'CONNECTING' | 'CONNECTED';
 export type WriteMode = 'auto' | 'resp' | 'noresp';
 export type LineEnding = '' | '\r\n' | '\n' | '\r';
 export type LogDirection = 'TX_BLE' | 'RX_BLE' | 'CMD' | 'EVT' | 'ERR' | 'SYS';
+export type AutoConnectStatus = 'idle' | 'connecting' | 'connected' | 'failed';
 
 export interface BleScanDevice {
   addr: string;
@@ -61,8 +65,21 @@ export interface BridgeStatus {
   txBytes: number;
   rxBytes: number;
   savedMac: string;
+  savedAddrType: number;
+  savedName: string;
+  autoConnectStatus: AutoConnectStatus;
+  autoConnectError: string;
   autoDisc: boolean;
   autoReconn: boolean;
+}
+
+export interface AutoConnectStateInfo {
+  status: AutoConnectStatus;
+  mac: string;
+  addrType: number;
+  name: string;
+  code?: string;
+  error?: string;
 }
 
 export interface LogEntry {
@@ -115,10 +132,13 @@ export interface Esp32BleBridgeEventMap {
   scanStarted: { duration: number };
   scanResult: { device: BleScanDevice; devices: BleScanDevice[] };
   scanDone: { count: number; devices: BleScanDevice[] };
-  connecting: { addr: string };
+  connecting: { addr: string; auto?: boolean };
   connected: { addr: string; name: string; addrType: number; mtu: number };
   gatt: GattService[];
   ready: { svc: string; tx: string; rx: string; writeMode: WriteMode; subOk: boolean };
+  autoConnectState: AutoConnectStateInfo;
+  targetSaved: { mac: string; addrType: number; name: string; autoRaw: boolean };
+  targetCleared: void;
   data: BleRxPacket;
   txOk: { len: number };
   disconnected: { reason?: number; reconnecting: boolean };
@@ -273,9 +293,21 @@ function createInitialStatus(): BridgeStatus {
     txBytes: 0,
     rxBytes: 0,
     savedMac: '',
+    savedAddrType: 0,
+    savedName: '',
+    autoConnectStatus: 'idle',
+    autoConnectError: '',
     autoDisc: true,
     autoReconn: false,
   };
+}
+
+function normalizeAutoConnectStatus(raw: unknown): AutoConnectStatus {
+  const s = String(raw ?? 'idle').toLowerCase();
+  if (s === 'connecting' || s === 'connected' || s === 'failed') {
+    return s;
+  }
+  return 'idle';
 }
 
 export class Esp32BleBridge {
@@ -385,6 +417,16 @@ export class Esp32BleBridge {
       baudRate: this._baudRate,
       error: this._serialError,
       iframeBlocked: this._isIframeBlocked,
+    };
+  }
+
+  getAutoConnectState(): AutoConnectStateInfo {
+    return {
+      status: this._status.autoConnectStatus,
+      mac: this._status.savedMac,
+      addrType: this._status.savedAddrType,
+      name: this._status.savedName,
+      error: this._status.autoConnectError || undefined,
     };
   }
 
@@ -806,15 +848,28 @@ export class Esp32BleBridge {
     switch (evt) {
       case 'boot': {
         const fw = String(obj.fw ?? '1.0.0');
-        const savedMac = String(obj.saved_mac ?? '');
+        const savedMac = String(obj.saved_mac ?? '').toLowerCase();
+        const savedAddrType = Number(obj.saved_addr_type ?? 0);
+        const savedName = String(obj.saved_name ?? '');
+        const autoConnectStatus = normalizeAutoConnectStatus(obj.auto_connect_status);
         this._acceptScanResults = false;
         this._scanDevices = [];
-        this.updateStatus((prev) => ({ ...prev, fwVersion: fw, savedMac: '', bleState: 'IDLE', autoReconn: false }));
+        this.updateStatus((prev) => ({
+          ...prev,
+          fwVersion: fw,
+          savedMac,
+          savedAddrType,
+          savedName,
+          autoConnectStatus,
+          autoConnectError: '',
+          bleState: 'IDLE',
+          autoReconn: false,
+        }));
         void this.sendCommand('AUTO_RECONN 0', true);
-        if (savedMac) {
-          void this.sendCommand('CLEAR_TARGET', true);
-        }
-        this.appendLog('EVT', `ESP32-C3 固件就绪 (v${fw})`);
+        this.appendLog(
+          'EVT',
+          `ESP32-C3 固件就绪 (v${fw})${savedMac ? ` · 已记住蓝牙 ${savedMac} (Public)` : ''}`
+        );
         break;
       }
       case 'pong': {
@@ -826,15 +881,16 @@ export class Esp32BleBridge {
       }
       case 'status': {
         const rawMode = Boolean(obj.raw_mode);
-        const savedMac = String(obj.saved_mac ?? '');
+        const savedMac = String(obj.saved_mac ?? '').toLowerCase();
+        const savedAddrType = Number(obj.saved_addr_type ?? 0);
+        const savedName = String(obj.saved_name ?? '');
+        const autoConnectStatus = normalizeAutoConnectStatus(obj.auto_connect_status);
+        const autoConnectError = String(obj.auto_connect_error ?? '');
         const firmwareAutoReconn = obj.auto_reconn !== undefined ? Boolean(obj.auto_reconn) : false;
         const nextBleState = String(obj.ble_state ?? 'IDLE') as BleState;
         this.rawModeActive = rawMode;
         if (firmwareAutoReconn) {
           void this.sendCommand('AUTO_RECONN 0', true);
-        }
-        if (savedMac) {
-          void this.sendCommand('CLEAR_TARGET', true);
         }
         if (nextBleState === 'SCANNING' && !this._acceptScanResults) {
           this._scanDevices = [];
@@ -842,28 +898,75 @@ export class Esp32BleBridge {
         } else if (nextBleState !== 'SCANNING') {
           this._acceptScanResults = false;
         }
-        this.updateStatus((prev) => {
-          return {
-            fwVersion: String(obj.fw ?? ''),
-            bleState: nextBleState,
-            connectingAddr: nextBleState === 'CONNECTING' ? prev.connectingAddr : '',
-            connectedAddr: String(obj.addr ?? ''),
-            connectedName: String(obj.name ?? ''),
-            connectedAddrType: 0,
-            mtu: Number(obj.mtu ?? 23),
-            boundSvc: String(obj.svc ?? ''),
-            boundTx: String(obj.tx ?? ''),
-            boundRx: String(obj.rx ?? ''),
-            writeMode: String(obj.write_mode ?? 'auto') as WriteMode,
-            rawMode,
-            txBytes: Number(obj.tx_bytes ?? 0),
-            rxBytes: Number(obj.rx_bytes ?? 0),
-            savedMac: '',
-            autoDisc: obj.auto_disc !== undefined ? Boolean(obj.auto_disc) : true,
-            autoReconn: false,
-          };
-        });
+        this.updateStatus((prev) => ({
+          fwVersion: String(obj.fw ?? ''),
+          bleState: nextBleState,
+          connectingAddr: nextBleState === 'CONNECTING' ? prev.connectingAddr : '',
+          connectedAddr: String(obj.addr ?? ''),
+          connectedName: String(obj.name ?? ''),
+          connectedAddrType: 0,
+          mtu: Number(obj.mtu ?? 23),
+          boundSvc: String(obj.svc ?? ''),
+          boundTx: String(obj.tx ?? ''),
+          boundRx: String(obj.rx ?? ''),
+          writeMode: String(obj.write_mode ?? 'auto') as WriteMode,
+          rawMode,
+          txBytes: Number(obj.tx_bytes ?? 0),
+          rxBytes: Number(obj.rx_bytes ?? 0),
+          savedMac,
+          savedAddrType,
+          savedName,
+          autoConnectStatus,
+          autoConnectError,
+          autoDisc: obj.auto_disc !== undefined ? Boolean(obj.auto_disc) : true,
+          autoReconn: false,
+        }));
+        if (savedMac) {
+          this.emit('autoConnectState', {
+            status: autoConnectStatus,
+            mac: savedMac,
+            addrType: savedAddrType,
+            name: savedName,
+            error: autoConnectError || undefined,
+          });
+        }
         this.appendLog('EVT', `同步状态: BLE=${String(obj.ble_state)} · MTU=${String(obj.mtu)}`);
+        break;
+      }
+      case 'auto_connect': {
+        const acStatus = normalizeAutoConnectStatus(obj.status);
+        const mac = String(obj.mac ?? this._status.savedMac).toLowerCase();
+        const addrType = Number(obj.addr_type ?? this._status.savedAddrType);
+        const name = String(obj.name ?? this._status.savedName);
+        const code = obj.code ? String(obj.code) : undefined;
+        const msg = obj.msg ? String(obj.msg) : '';
+
+        this.updateStatus((prev) => ({
+          ...prev,
+          savedMac: mac || prev.savedMac,
+          savedAddrType: addrType,
+          savedName: name || prev.savedName,
+          autoConnectStatus: acStatus,
+          autoConnectError: acStatus === 'failed' ? msg || '自动连接失败' : '',
+        }));
+
+        const info: AutoConnectStateInfo = {
+          status: acStatus,
+          mac: mac || this._status.savedMac,
+          addrType,
+          name: name || this._status.savedName,
+          code,
+          error: acStatus === 'failed' ? msg || '自动连接失败' : undefined,
+        };
+        this.emit('autoConnectState', info);
+
+        if (acStatus === 'connecting') {
+          this.appendLog('EVT', `正在自动连接已记住蓝牙设备 ${name ? `${name} (${mac})` : mac} [Public]...`);
+        } else if (acStatus === 'connected') {
+          this.appendLog('EVT', `自动连接成功: ${name ? `${name} (${mac})` : mac}`);
+        } else if (acStatus === 'failed') {
+          this.appendLog('ERR', `自动连接失败 (${mac}): ${msg || '目标设备无响应或未开机'}`);
+        }
         break;
       }
       case 'scan_started': {
@@ -927,12 +1030,13 @@ export class Esp32BleBridge {
       }
       case 'connecting': {
         const addr = String(obj.addr ?? '');
+        const isAuto = Boolean(obj.auto);
         this.updateStatus((prev) => ({
           ...prev,
           bleState: 'CONNECTING',
           connectingAddr: addr ? addr.toLowerCase() : prev.connectingAddr,
         }));
-        this.emit('connecting', { addr });
+        this.emit('connecting', { addr, auto: isAuto });
         this.appendLog('EVT', `正在连接 BLE 设备 ${addr}...`);
         break;
       }
@@ -1033,12 +1137,37 @@ export class Esp32BleBridge {
         break;
       }
       case 'target_saved': {
-        this.appendLog('EVT', '已保存目标设备到 ESP32 NVS Flash（上电将自动重连）');
+        const mac = String(obj.mac ?? this._status.connectedAddr).toLowerCase();
+        const addrType = Number(obj.addr_type ?? 0);
+        const name = String(obj.name ?? '');
+        const autoRaw = Boolean(obj.auto_raw);
+        this.updateStatus((prev) => ({
+          ...prev,
+          savedMac: mac,
+          savedAddrType: addrType,
+          savedName: name,
+          autoConnectError: '',
+          autoConnectStatus:
+            prev.bleState === 'CONNECTED' && prev.connectedAddr.toLowerCase() === mac ? 'connected' : 'idle',
+        }));
+        this.emit('targetSaved', { mac, addrType, name, autoRaw });
+        this.appendLog(
+          'EVT',
+          `已记住蓝牙设备 ${mac} (${addrType === 1 ? 'Random' : 'Public Address'})，下次连接串口将自动连接`
+        );
         break;
       }
       case 'target_cleared': {
-        this.updateStatus((prev) => ({ ...prev, savedMac: '' }));
-        this.appendLog('EVT', '已清除 NVS 自动重连配置');
+        this.updateStatus((prev) => ({
+          ...prev,
+          savedMac: '',
+          savedAddrType: 0,
+          savedName: '',
+          autoConnectStatus: 'idle',
+          autoConnectError: '',
+        }));
+        this.emit('targetCleared', undefined);
+        this.appendLog('EVT', '已忘记保存的蓝牙设备，下次连接串口不会自动连接');
         break;
       }
       case 'auto_disc': {
@@ -1078,6 +1207,7 @@ export class Esp32BleBridge {
           boundRx: '',
           rawMode: false,
           autoReconn: false,
+          autoConnectStatus: prev.autoConnectStatus === 'connected' ? 'idle' : prev.autoConnectStatus,
         }));
         this.emit('disconnected', { reason: reasonNum, reconnecting: false });
         this.appendLog('EVT', `BLE 连接已断开${formatDisconnectReason(reasonNum)}`);
@@ -1251,6 +1381,99 @@ export class Esp32BleBridge {
     });
   }
 
+  /**
+   * 记住蓝牙设备的 Public Address（默认 addrType = 0），写入 ESP32-C3 NVS。
+   * 下次打开串口后 ESP32-C3 将自动直接连接该地址，无需扫描选择。
+   * 若不传 mac，默认使用当前已连接的蓝牙设备地址。
+   */
+  async rememberDevice(mac?: string, addrType = 0, name?: string, autoRaw = false): Promise<void> {
+    const targetMac = (mac ?? this._status.connectedAddr).trim().toLowerCase();
+    if (!targetMac) {
+      this.emit('error', { code: 'BAD_ARG', message: '请先连接蓝牙设备或传入有效的 MAC 地址' });
+      return;
+    }
+    const targetName = (name ?? (targetMac === this._status.connectedAddr.toLowerCase() ? this._status.connectedName : '')).trim();
+    const safeType = addrType === 1 ? 1 : 0;
+    const rawFlag = autoRaw ? 1 : 0;
+    const cmd = targetName
+      ? `SAVE_TARGET ${targetMac} ${safeType} ${rawFlag} ${targetName}`
+      : `SAVE_TARGET ${targetMac} ${safeType} ${rawFlag}`;
+    await this.sendCommand(cmd);
+  }
+
+  /** 忘记 ESP32-C3 已记录的蓝牙设备，清除 NVS 后下次连串口不再自动连接 */
+  forgetDevice(): Promise<void> {
+    return this.sendCommand('FORGET_TARGET');
+  }
+
+  /** 直接连接 ESP32-C3 已记住的 Public Address 蓝牙设备（无需扫描） */
+  connectSavedDevice(): Promise<void> {
+    if (!this._serialConnected) {
+      this.emit('error', { code: 'SERIAL_NOT_CONNECTED', message: '串口未连接，请先连接 ESP32-C3 串口' });
+      return Promise.resolve();
+    }
+    this.updateStatus((prev) => ({
+      ...prev,
+      bleState: 'CONNECTING',
+      connectingAddr: prev.savedMac || prev.connectingAddr,
+      autoConnectStatus: 'connecting',
+      autoConnectError: '',
+    }));
+    return this.sendCommand('CONNECT_SAVED');
+  }
+
+  /** 直接连接已记住的蓝牙设备并等待就绪（或返回失败原因） */
+  connectSavedDeviceAndWait(timeoutMs = 15000): Promise<BridgeStatus> {
+    return new Promise((resolve, reject) => {
+      if (!this._serialConnected) {
+        reject(new Error('串口未连接'));
+        return;
+      }
+      let settled = false;
+
+      const cleanup = () => {
+        clearTimeout(timer);
+        unsubReady();
+        unsubAuto();
+        unsubErr();
+      };
+
+      const unsubReady = this.on('ready', () => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        resolve(this._status);
+      });
+
+      const unsubAuto = this.on('autoConnectState', (info) => {
+        if (settled) return;
+        if (info.status === 'failed') {
+          settled = true;
+          cleanup();
+          reject(new Error(info.error || '自动连接失败'));
+        }
+      });
+
+      const unsubErr = this.on('error', ({ code, message }) => {
+        if (settled) return;
+        if (code === 'CONN_FAIL' || code === 'NOT_FOUND' || code === 'NO_SAVED_TARGET') {
+          settled = true;
+          cleanup();
+          reject(new Error(`[${code}] ${message}`));
+        }
+      });
+
+      const timer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(new Error('自动连接已记住设备超时'));
+      }, timeoutMs);
+
+      void this.connectSavedDevice();
+    });
+  }
+
   disconnectBle(): Promise<void> {
     this._acceptScanResults = false;
     if (this._scanDevices.length > 0) {
@@ -1392,12 +1615,14 @@ export class Esp32BleBridge {
     }
   }
 
-  saveTarget(mac: string, addrType = 0, autoRaw = false): Promise<void> {
-    return this.sendCommand(`SAVE_TARGET ${mac} ${addrType} ${autoRaw ? 1 : 0}`);
+  /** @deprecated 推荐使用 rememberDevice(mac, 0, name, autoRaw) */
+  saveTarget(mac: string, addrType = 0, autoRaw = false, name = ''): Promise<void> {
+    return this.rememberDevice(mac, addrType, name, autoRaw);
   }
 
+  /** @deprecated 推荐使用 forgetDevice() */
   clearTarget(): Promise<void> {
-    return this.sendCommand('CLEAR_TARGET');
+    return this.forgetDevice();
   }
 
   setAutoDisc(enabled: boolean): Promise<void> {

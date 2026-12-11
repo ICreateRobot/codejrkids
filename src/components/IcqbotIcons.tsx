@@ -724,7 +724,7 @@ export function ConnectionLinkDiagram({
       </div>
 
       {/* 连线 1：USB 串口有线连接 */}
-      <div className="flex items-center gap-1 flex-1 max-w-[92px]">
+      <div className="flex items-center gap-1.5 flex-1 max-w-[112px]">
         <div className="relative flex-1 h-2 rounded-full overflow-hidden bg-slate-200/80">
           {serialConnected ? (
             <div className="absolute inset-0 bg-emerald-400 rounded-full" />
@@ -773,7 +773,7 @@ export function ConnectionLinkDiagram({
       </div>
 
       {/* 连线 2：蓝牙无线中继链路 */}
-      <div className="flex items-center gap-1 flex-1 max-w-[92px]">
+      <div className="flex items-center gap-1.5 flex-1 max-w-[112px]">
         <div className="relative flex-1 h-2 rounded-full overflow-hidden bg-slate-200/80">
           {bleConnected ? (
             <div className="absolute inset-0 bg-emerald-400 rounded-full" />
@@ -1021,6 +1021,157 @@ export function RadarEmptyGraphic({
           <path d="M84 35 A 12 12 0 0 1 84 49" stroke="#cbd5e1" strokeWidth="2.4" strokeLinecap="round" />
           <path d="M36 35 A 12 12 0 0 0 36 49" stroke="#cbd5e1" strokeWidth="2.4" strokeLinecap="round" />
         </>
+      )}
+    </svg>
+  );
+}
+
+/**
+ * 纯图标：记住 / 已记住蓝牙设备动作（书签 + 加号 / 书签 + 对勾）
+ */
+export function RememberDeviceActionIcon({
+  remembered,
+  className = 'w-7 h-7',
+}: {
+  remembered: boolean;
+  className?: string;
+}) {
+  if (remembered) {
+    return (
+      <svg viewBox="0 0 32 32" fill="none" className={className}>
+        <path
+          d="M8 5.5C8 4.1 9.1 3 10.5 3H21.5C22.9 3 24 4.1 24 5.5V27.2C24 28.1 22.9 28.6 22.2 28L16 23L9.8 28C9.1 28.6 8 28.1 8 27.2V5.5Z"
+          fill="currentColor"
+          opacity="0.18"
+        />
+        <path
+          d="M8 5.5C8 4.1 9.1 3 10.5 3H21.5C22.9 3 24 4.1 24 5.5V27.2C24 28.1 22.9 28.6 22.2 28L16 23L9.8 28C9.1 28.6 8 28.1 8 27.2V5.5Z"
+          stroke="currentColor"
+          strokeWidth="2.5"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M12.2 13.5L15 16.3L20.2 10.8"
+          stroke="currentColor"
+          strokeWidth="2.7"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 32 32" fill="none" className={className}>
+      <path
+        d="M8 5.5C8 4.1 9.1 3 10.5 3H21.5C22.9 3 24 4.1 24 5.5V27.2C24 28.1 22.9 28.6 22.2 28L16 23L9.8 28C9.1 28.6 8 28.1 8 27.2V5.5Z"
+        stroke="currentColor"
+        strokeWidth="2.5"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M16 9.5V17.5M12 13.5H20"
+        stroke="currentColor"
+        strokeWidth="2.6"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+/**
+ * 纯图标：忘记已保存蓝牙设备动作（书签 + 叉号）
+ */
+export function ForgetDeviceActionIcon({ className = 'w-6 h-6' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 32 32" fill="none" className={className}>
+      <path
+        d="M8 5.5C8 4.1 9.1 3 10.5 3H21.5C22.9 3 24 4.1 24 5.5V27.2C24 28.1 22.9 28.6 22.2 28L16 23L9.8 28C9.1 28.6 8 28.1 8 27.2V5.5Z"
+        stroke="currentColor"
+        strokeWidth="2.4"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M12.5 10.2L19.5 17.2M19.5 10.2L12.5 17.2"
+        stroke="currentColor"
+        strokeWidth="2.5"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+/**
+ * 纯图标：自动连接状态指示（蓝牙 + 书签 + 状态徽标：connecting / connected / failed / idle）
+ */
+export function AutoConnectStatusIcon({
+  status,
+  className = 'w-9 h-8',
+}: {
+  status: 'idle' | 'connecting' | 'connected' | 'failed';
+  className?: string;
+}) {
+  return (
+    <svg viewBox="0 0 40 32" fill="none" className={className}>
+      {/* 左侧蓝牙符号 */}
+      <path
+        d="M13 5.5V26.5L19.5 20.8L8 12.2M8 19.8L19.5 11.2L13 5.5"
+        stroke="currentColor"
+        strokeWidth="2.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        opacity={status === 'failed' ? 0.55 : 0.95}
+      />
+
+      {/* 右下状态徽标 */}
+      {status === 'connecting' && (
+        <g>
+          <circle cx="29" cy="19" r="8" fill="#fef3c7" stroke="#f59e0b" strokeWidth="2.2" />
+          <path
+            d="M29 14 A 5 5 0 1 1 24.5 21.2"
+            stroke="#d97706"
+            strokeWidth="2.4"
+            strokeLinecap="round"
+            className="origin-[29px_19px] animate-spin"
+          />
+        </g>
+      )}
+      {status === 'connected' && (
+        <g>
+          <circle cx="29" cy="19" r="8" fill="#10b981" />
+          <path
+            d="M25.5 19.2L27.9 21.6L32.8 16.5"
+            stroke="#ffffff"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </g>
+      )}
+      {status === 'failed' && (
+        <g>
+          <circle cx="29" cy="19" r="8" fill="#f43f5e" />
+          <path
+            d="M26 16L32 22M32 16L26 22"
+            stroke="#ffffff"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+          />
+        </g>
+      )}
+      {status === 'idle' && (
+        <g>
+          <path
+            d="M24.5 11.5C24.5 10.7 25.1 10 26 10H32C32.9 10 33.5 10.7 33.5 11.5V25.5L29 22.3L24.5 25.5V11.5Z"
+            fill="#6366f1"
+          />
+          <path
+            d="M26.8 16.2L28.5 17.9L31.4 14.8"
+            stroke="#ffffff"
+            strokeWidth="2.1"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </g>
       )}
     </svg>
   );

@@ -11,6 +11,7 @@ import {
   Link2,
   Loader2,
   Lock,
+  RotateCw,
   Settings2,
   Sparkles,
   Usb,
@@ -19,11 +20,14 @@ import {
 import { cn } from '../lib/utils';
 import { icqbotController, IcqbotSnapshot } from '../lib/icqbotProtocol';
 import {
+  AutoConnectStatusIcon,
   BleConnectActionIcon,
   BleScanActionIcon,
   BleUnplugActionIcon,
   ConnectionLinkDiagram,
+  ForgetDeviceActionIcon,
   RadarEmptyGraphic,
+  RememberDeviceActionIcon,
   RobotCompanionGraphic,
   SignalStrengthBars,
   UnplugActionIcon,
@@ -58,10 +62,14 @@ export function HardwareModal({ isOpen, onClose }: HardwareModalProps) {
     const unsubConn = icqbotController.bridge.on('connected', () => {
       setHasBleError(false);
     });
+    const unsubAutoConn = icqbotController.bridge.on('autoConnectState', () => {
+      setHasBleError(false);
+    });
     return () => {
       unsub();
       unsubErr();
       unsubConn();
+      unsubAutoConn();
     };
   }, []);
 
@@ -76,7 +84,7 @@ export function HardwareModal({ isOpen, onClose }: HardwareModalProps) {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, onClose]);
 
-  const { serialState, bridgeStatus, scanDevices, isIcqbotChannelBound } = snapshot;
+  const { serialState, bridgeStatus, autoConnectState, scanDevices, isIcqbotChannelBound } = snapshot;
   const bridge = icqbotController.bridge;
 
   // 串口连接成功时，先隐藏上一次遗留的蓝牙设备列表，直到重新扫描
@@ -92,9 +100,20 @@ export function HardwareModal({ isOpen, onClose }: HardwareModalProps) {
 
   const isBleConnected = bridgeStatus.bleState === 'CONNECTED';
   const isScanning = bridgeStatus.bleState === 'SCANNING';
-  const isConnectingBle = bridgeStatus.bleState === 'CONNECTING';
+  const autoStatus = autoConnectState.status;
+  const isAutoConnecting = autoStatus === 'connecting';
+  const isConnectingBle = bridgeStatus.bleState === 'CONNECTING' || isAutoConnecting;
   const isFullyConnected = serialState.connected && isBleConnected;
   const visibleScanDevices = hideStaleScanDevices && !isScanning ? [] : scanDevices;
+
+  const savedMac = (autoConnectState.mac || bridgeStatus.savedMac || '').trim().toLowerCase();
+  const savedName = (autoConnectState.name || bridgeStatus.savedName || '').trim();
+  const hasSavedDevice = Boolean(savedMac);
+  const autoError = autoConnectState.error || bridgeStatus.autoConnectError || '';
+  const isCurrentDeviceRemembered =
+    isBleConnected &&
+    hasSavedDevice &&
+    bridgeStatus.connectedAddr.trim().toLowerCase() === savedMac;
 
   const handleConnectSerial = async () => {
     setHasBleError(false);
@@ -125,14 +144,14 @@ export function HardwareModal({ isOpen, onClose }: HardwareModalProps) {
         exit={{ opacity: 0, scale: 0.94, y: 14 }}
         transition={{ type: 'spring', stiffness: 380, damping: 30 }}
         className={cn(
-          'relative z-10 w-full max-w-[520px] max-h-[90vh] flex flex-col overflow-hidden rounded-[36px] bg-white shadow-[0_24px_60px_-12px_rgba(15,23,42,0.28)] border-4 transition-colors duration-300',
+          'relative z-10 w-full max-w-[640px] max-h-[92vh] flex flex-col overflow-hidden rounded-[40px] bg-white shadow-[0_24px_60px_-12px_rgba(15,23,42,0.28)] border-4 transition-colors duration-300',
           isFullyConnected ? 'border-emerald-300' : 'border-slate-100'
         )}
       >
         {/* Top Minimalist Header + Visual Link Status */}
         <div
           className={cn(
-            'relative px-6 pt-5 pb-4 shrink-0 transition-colors duration-300',
+            'relative px-8 pt-6 pb-5 shrink-0 transition-colors duration-300',
             isFullyConnected
               ? 'bg-gradient-to-b from-emerald-50/90 to-white'
               : 'bg-gradient-to-b from-sky-50/70 to-white'
@@ -211,7 +230,7 @@ export function HardwareModal({ isOpen, onClose }: HardwareModalProps) {
         </div>
 
         {/* Scrollable Pure-Icon Flow */}
-        <div className="flex-1 overflow-y-auto px-6 pb-5 pt-1 space-y-3 kid-scrollbar">
+        <div className="flex-1 overflow-y-auto px-8 pb-6 pt-2 space-y-4 kid-scrollbar">
           {/* Pure-Icon Error / Unsupported Indicators */}
           {!serialState.supported && (
             <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 flex items-center justify-center gap-4 text-rose-500">
@@ -259,7 +278,7 @@ export function HardwareModal({ isOpen, onClose }: HardwareModalProps) {
           {/* STEP 1: USB Serial Dongle */}
           <div
             className={cn(
-              'rounded-[28px] border-2 p-4 flex items-center justify-between gap-4 transition-all duration-300',
+              'rounded-[32px] border-2 p-5 flex items-center justify-between gap-4 transition-all duration-300',
               serialState.connected
                 ? 'bg-emerald-50/60 border-emerald-200'
                 : 'bg-sky-50/40 border-sky-200 shadow-xs'
@@ -334,7 +353,7 @@ export function HardwareModal({ isOpen, onClose }: HardwareModalProps) {
           {/* STEP 2: Bluetooth Robot Scan & Connect */}
           <div
             className={cn(
-              'rounded-[28px] border-2 p-4 space-y-3.5 transition-all duration-300',
+              'rounded-[32px] border-2 p-5 space-y-4 transition-all duration-300',
               !serialState.connected
                 ? 'bg-slate-50/80 border-slate-200/80 opacity-55 pointer-events-none'
                 : isBleConnected
@@ -408,7 +427,29 @@ export function HardwareModal({ isOpen, onClose }: HardwareModalProps) {
 
               {/* Step 2 Action Button */}
               {isBleConnected ? (
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex items-center gap-2.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setHasBleError(false);
+                      void bridge.rememberDevice(
+                        bridgeStatus.connectedAddr,
+                        0,
+                        bridgeStatus.connectedName,
+                        false
+                      );
+                    }}
+                    title="Remember Device (Public Address)"
+                    aria-label={isCurrentDeviceRemembered ? 'Remembered Device' : 'Remember Device'}
+                    className={cn(
+                      'w-12 h-12 rounded-2xl border-2 flex items-center justify-center cursor-pointer transition-all active:scale-95',
+                      isCurrentDeviceRemembered
+                        ? 'bg-emerald-100/90 border-emerald-300 text-emerald-700'
+                        : 'bg-amber-50 hover:bg-amber-100 border-amber-300 text-amber-600'
+                    )}
+                  >
+                    <RememberDeviceActionIcon remembered={isCurrentDeviceRemembered} className="w-6.5 h-6.5" />
+                  </button>
                   {!isIcqbotChannelBound && (
                     <button
                       type="button"
@@ -423,7 +464,7 @@ export function HardwareModal({ isOpen, onClose }: HardwareModalProps) {
                     type="button"
                     onClick={() => bridge.disconnectBle()}
                     aria-label="Disconnect Bluetooth"
-                    className="min-w-[88px] h-12 px-4 rounded-2xl bg-white hover:bg-rose-50 border-2 border-rose-200 active:scale-95 text-rose-500 flex items-center justify-center cursor-pointer transition-all"
+                    className="min-w-[84px] h-12 px-4 rounded-2xl bg-white hover:bg-rose-50 border-2 border-rose-200 active:scale-95 text-rose-500 flex items-center justify-center cursor-pointer transition-all"
                   >
                     <BleUnplugActionIcon className="w-7 h-7" />
                   </button>
@@ -443,7 +484,7 @@ export function HardwareModal({ isOpen, onClose }: HardwareModalProps) {
                   disabled={!serialState.connected || isConnectingBle}
                   aria-label={isScanning ? 'Stop Scan' : 'Scan Bluetooth'}
                   className={cn(
-                    'min-w-[116px] h-14 px-5 rounded-2xl text-white flex items-center justify-center shadow-sm cursor-pointer transition-all border-b-4 active:border-b-0 active:translate-y-[3px] disabled:opacity-40 disabled:active:translate-y-0',
+                    'min-w-[124px] h-14 px-5 rounded-2xl text-white flex items-center justify-center shadow-sm cursor-pointer transition-all border-b-4 active:border-b-0 active:translate-y-[3px] disabled:opacity-40 disabled:active:translate-y-0',
                     isScanning
                       ? 'bg-amber-500 hover:bg-amber-400 border-amber-700'
                       : 'bg-indigo-500 hover:bg-indigo-400 border-indigo-700'
@@ -454,9 +495,96 @@ export function HardwareModal({ isOpen, onClose }: HardwareModalProps) {
               )}
             </div>
 
+            {/* Remembered Device & Auto-Connect Status (Pure Icon Visual Bar) */}
+            {serialState.connected && (hasSavedDevice || autoStatus !== 'idle') && (
+              <div
+                title={
+                  autoStatus === 'connecting'
+                    ? 'Auto-connecting...'
+                    : autoStatus === 'connected'
+                      ? 'Auto-connected'
+                      : autoStatus === 'failed'
+                        ? autoError || 'Auto-connect failed'
+                        : 'Saved device'
+                }
+                className={cn(
+                  'rounded-2xl border-2 px-4 py-3 flex items-center justify-between gap-3 transition-colors',
+                  autoStatus === 'connecting'
+                    ? 'bg-amber-50/90 border-amber-200 text-amber-700'
+                    : autoStatus === 'connected'
+                      ? 'bg-emerald-50/90 border-emerald-200 text-emerald-700'
+                      : autoStatus === 'failed'
+                        ? 'bg-rose-50/90 border-rose-200 text-rose-600'
+                        : 'bg-white/90 border-indigo-200 text-indigo-600'
+                )}
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div
+                    className={cn(
+                      'w-11 h-11 rounded-xl flex items-center justify-center shrink-0 border',
+                      autoStatus === 'connecting'
+                        ? 'bg-amber-100/80 border-amber-200 text-amber-600'
+                        : autoStatus === 'connected'
+                          ? 'bg-emerald-100/80 border-emerald-200 text-emerald-600'
+                          : autoStatus === 'failed'
+                            ? 'bg-rose-100/80 border-rose-200 text-rose-500'
+                            : 'bg-indigo-50 border-indigo-200 text-indigo-600'
+                    )}
+                  >
+                    <AutoConnectStatusIcon status={autoStatus} className="w-9 h-7" />
+                  </div>
+
+                  {hasSavedDevice && (
+                    <span
+                      title={savedMac.toUpperCase()}
+                      className="px-3 py-1.5 rounded-xl bg-white/90 border border-black/10 font-black text-slate-700 text-xs sm:text-sm truncate max-w-[260px]"
+                    >
+                      {savedName || savedMac.toUpperCase()}
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  {!isBleConnected && hasSavedDevice && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setHasBleError(false);
+                        void bridge.connectSavedDevice();
+                      }}
+                      disabled={isConnectingBle || isScanning}
+                      title="Connect saved device"
+                      aria-label="Connect saved device"
+                      className="w-11 h-11 rounded-xl bg-white hover:bg-indigo-50 border-2 border-indigo-200 text-indigo-600 flex items-center justify-center cursor-pointer transition-all active:scale-95 disabled:opacity-40"
+                    >
+                      {autoStatus === 'failed' ? (
+                        <RotateCw className="w-5 h-5 stroke-[2.5]" />
+                      ) : (
+                        <BleConnectActionIcon className="w-7 h-5" />
+                      )}
+                    </button>
+                  )}
+                  {hasSavedDevice && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setHasBleError(false);
+                        void bridge.forgetDevice();
+                      }}
+                      title="Forget saved device"
+                      aria-label="Forget saved device"
+                      className="w-11 h-11 rounded-xl bg-white hover:bg-rose-50 border-2 border-rose-200 text-rose-500 flex items-center justify-center cursor-pointer transition-all active:scale-95"
+                    >
+                      <ForgetDeviceActionIcon className="w-6 h-6" />
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
             {/* Discovered Bluetooth Devices (Pure Visual Rows) */}
             {!isBleConnected && serialState.connected && (
-              <div className="max-h-52 overflow-y-auto space-y-2 pr-1 kid-scrollbar">
+              <div className="max-h-64 overflow-y-auto space-y-2.5 pr-1 kid-scrollbar">
                 {visibleScanDevices.length === 0 ? (
                   <div
                     className={cn(
@@ -548,13 +676,13 @@ export function HardwareModal({ isOpen, onClose }: HardwareModalProps) {
         </div>
 
         {/* Footer Confirm Button (Icon Only) */}
-        <div className="px-6 pb-5 pt-2 flex items-center justify-center shrink-0">
+        <div className="px-8 pb-6 pt-2 flex items-center justify-center shrink-0">
           <button
             type="button"
             onClick={onClose}
             aria-label="Done"
             className={cn(
-              'w-full max-w-[220px] h-12 rounded-2xl text-white flex items-center justify-center shadow-sm cursor-pointer transition-all border-b-4 active:border-b-0 active:translate-y-[3px]',
+              'w-full max-w-[260px] h-13 rounded-2xl text-white flex items-center justify-center shadow-sm cursor-pointer transition-all border-b-4 active:border-b-0 active:translate-y-[3px]',
               isFullyConnected
                 ? 'bg-emerald-500 hover:bg-emerald-400 border-emerald-700'
                 : 'bg-slate-600 hover:bg-slate-500 border-slate-800'
