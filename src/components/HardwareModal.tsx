@@ -86,6 +86,7 @@ export function HardwareModal({ isOpen, onClose }: HardwareModalProps) {
 
   const { serialState, bridgeStatus, autoConnectState, scanDevices, isIcqbotChannelBound } = snapshot;
   const bridge = icqbotController.bridge;
+  const isBleConnected = bridgeStatus.bleState === 'CONNECTED';
 
   // 串口连接成功时，先隐藏上一次遗留的蓝牙设备列表，直到重新扫描
   const prevSerialConnectedRef = useRef(serialState.connected);
@@ -96,9 +97,31 @@ export function HardwareModal({ isOpen, onClose }: HardwareModalProps) {
     prevSerialConnectedRef.current = serialState.connected;
   }, [serialState.connected]);
 
+  // 连接界面打开期间，当蓝牙从未连接变为连接成功时自动关闭弹窗
+  const prevBleConnectedRef = useRef(isBleConnected);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  useEffect(() => {
+    if (!isOpen) {
+      prevBleConnectedRef.current = isBleConnected;
+      return;
+    }
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    if (!prevBleConnectedRef.current && isBleConnected) {
+      timer = setTimeout(() => {
+        onCloseRef.current();
+      }, 450);
+    }
+    prevBleConnectedRef.current = isBleConnected;
+    return () => {
+      if (timer !== null) {
+        clearTimeout(timer);
+      }
+    };
+  }, [isOpen, isBleConnected]);
+
   if (!isOpen) return null;
 
-  const isBleConnected = bridgeStatus.bleState === 'CONNECTED';
   const isScanning = bridgeStatus.bleState === 'SCANNING';
   const autoStatus = autoConnectState.status;
   const isAutoConnecting = autoStatus === 'connecting';
