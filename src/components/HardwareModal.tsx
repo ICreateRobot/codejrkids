@@ -138,6 +138,14 @@ export function HardwareModal({ isOpen, onClose }: HardwareModalProps) {
     hasSavedDevice &&
     bridgeStatus.connectedAddr.trim().toLowerCase() === savedMac;
 
+  const savedRowStatus: 'idle' | 'connecting' | 'connected' | 'failed' = isCurrentDeviceRemembered
+    ? 'connected'
+    : isBleConnected
+      ? 'idle'
+      : autoStatus === 'connecting' || autoStatus === 'failed'
+        ? autoStatus
+        : 'idle';
+
   const handleConnectSerial = async () => {
     setHasBleError(false);
     setShowBaudPicker(false);
@@ -519,24 +527,24 @@ export function HardwareModal({ isOpen, onClose }: HardwareModalProps) {
             </div>
 
             {/* Remembered Device & Auto-Connect Status (Pure Icon Visual Bar) */}
-            {serialState.connected && (hasSavedDevice || autoStatus !== 'idle') && (
+            {serialState.connected && (hasSavedDevice || savedRowStatus !== 'idle') && (
               <div
                 title={
-                  autoStatus === 'connecting'
+                  savedRowStatus === 'connecting'
                     ? 'Auto-connecting...'
-                    : autoStatus === 'connected'
-                      ? 'Auto-connected'
-                      : autoStatus === 'failed'
+                    : savedRowStatus === 'connected'
+                      ? 'Connected'
+                      : savedRowStatus === 'failed'
                         ? autoError || 'Auto-connect failed'
                         : 'Saved device'
                 }
                 className={cn(
                   'rounded-2xl border-2 px-3.5 py-2 flex items-center justify-between gap-3 transition-colors',
-                  autoStatus === 'connecting'
+                  savedRowStatus === 'connecting'
                     ? 'bg-amber-50/90 border-amber-200 text-amber-700'
-                    : autoStatus === 'connected'
+                    : savedRowStatus === 'connected'
                       ? 'bg-emerald-50/90 border-emerald-200 text-emerald-700'
-                      : autoStatus === 'failed'
+                      : savedRowStatus === 'failed'
                         ? 'bg-rose-50/90 border-rose-200 text-rose-600'
                         : 'bg-white/90 border-indigo-200 text-indigo-600'
                 )}
@@ -545,16 +553,16 @@ export function HardwareModal({ isOpen, onClose }: HardwareModalProps) {
                   <div
                     className={cn(
                       'w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border',
-                      autoStatus === 'connecting'
+                      savedRowStatus === 'connecting'
                         ? 'bg-amber-100/80 border-amber-200 text-amber-600'
-                        : autoStatus === 'connected'
+                        : savedRowStatus === 'connected'
                           ? 'bg-emerald-100/80 border-emerald-200 text-emerald-600'
-                          : autoStatus === 'failed'
+                          : savedRowStatus === 'failed'
                             ? 'bg-rose-100/80 border-rose-200 text-rose-500'
                             : 'bg-indigo-50 border-indigo-200 text-indigo-600'
                     )}
                   >
-                    <AutoConnectStatusIcon status={autoStatus} className="w-8 h-6.5" />
+                    <AutoConnectStatusIcon status={savedRowStatus} className="w-8 h-6.5" />
                   </div>
 
                   {hasSavedDevice && (
@@ -580,7 +588,7 @@ export function HardwareModal({ isOpen, onClose }: HardwareModalProps) {
                       aria-label="Connect saved device"
                       className="w-10 h-10 rounded-xl bg-white hover:bg-indigo-50 border-2 border-indigo-200 text-indigo-600 flex items-center justify-center cursor-pointer transition-all active:scale-95 disabled:opacity-40"
                     >
-                      {autoStatus === 'failed' ? (
+                      {savedRowStatus === 'failed' ? (
                         <RotateCw className="w-4.5 h-4.5 stroke-[2.5]" />
                       ) : (
                         <BleConnectActionIcon className="w-6.5 h-5" />
