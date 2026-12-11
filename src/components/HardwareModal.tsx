@@ -127,7 +127,7 @@ export function HardwareModal({ isOpen, onClose }: HardwareModalProps) {
   };
 
   return (
-    <div className="fixed inset-0 z-[99990] flex items-center justify-center p-4 select-none">
+    <div className="fixed inset-0 z-[99990] flex items-center justify-center p-2 sm:p-3 select-none">
       {/* Backdrop */}
       <motion.div
         initial={{ opacity: 0 }}
@@ -144,21 +144,21 @@ export function HardwareModal({ isOpen, onClose }: HardwareModalProps) {
         exit={{ opacity: 0, scale: 0.94, y: 14 }}
         transition={{ type: 'spring', stiffness: 380, damping: 30 }}
         className={cn(
-          'relative z-10 w-full max-w-[640px] max-h-[92vh] flex flex-col overflow-hidden rounded-[40px] bg-white shadow-[0_24px_60px_-12px_rgba(15,23,42,0.28)] border-4 transition-colors duration-300',
+          'relative z-10 w-full max-w-[640px] max-h-[96vh] flex flex-col overflow-hidden rounded-[36px] bg-white shadow-[0_24px_60px_-12px_rgba(15,23,42,0.28)] border-4 transition-colors duration-300',
           isFullyConnected ? 'border-emerald-300' : 'border-slate-100'
         )}
       >
         {/* Top Minimalist Header + Visual Link Status */}
         <div
           className={cn(
-            'relative px-8 pt-6 pb-5 shrink-0 transition-colors duration-300',
+            'relative px-8 pt-4 pb-3 shrink-0 transition-colors duration-300',
             isFullyConnected
               ? 'bg-gradient-to-b from-emerald-50/90 to-white'
               : 'bg-gradient-to-b from-sky-50/70 to-white'
           )}
         >
           {/* Floating Corner Icon Controls */}
-          <div className="flex items-center justify-between mb-3">
+          <div className="flex items-center justify-between mb-1.5">
             {/* Baud Rate Picker (Icon Only) */}
             <div className="relative">
               <button
@@ -230,7 +230,7 @@ export function HardwareModal({ isOpen, onClose }: HardwareModalProps) {
         </div>
 
         {/* Scrollable Pure-Icon Flow */}
-        <div className="flex-1 overflow-y-auto px-8 pb-6 pt-2 space-y-4 kid-scrollbar">
+        <div className="flex-1 min-h-0 overflow-y-auto px-8 pb-3 pt-1 space-y-3 kid-scrollbar">
           {/* Pure-Icon Error / Unsupported Indicators */}
           {!serialState.supported && (
             <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 flex items-center justify-center gap-4 text-rose-500">
@@ -278,7 +278,7 @@ export function HardwareModal({ isOpen, onClose }: HardwareModalProps) {
           {/* STEP 1: USB Serial Dongle */}
           <div
             className={cn(
-              'rounded-[32px] border-2 p-5 flex items-center justify-between gap-4 transition-all duration-300',
+              'rounded-[28px] border-2 px-5 py-3.5 flex items-center justify-between gap-4 transition-all duration-300',
               serialState.connected
                 ? 'bg-emerald-50/60 border-emerald-200'
                 : 'bg-sky-50/40 border-sky-200 shadow-xs'
@@ -288,7 +288,7 @@ export function HardwareModal({ isOpen, onClose }: HardwareModalProps) {
               {/* Step 1 Number / Check Badge */}
               <div
                 className={cn(
-                  'w-10 h-10 rounded-2xl flex items-center justify-center text-base font-black shrink-0 transition-colors',
+                  'w-9 h-9 rounded-2xl flex items-center justify-center text-base font-black shrink-0 transition-colors',
                   serialState.connected
                     ? 'bg-emerald-500 text-white'
                     : 'bg-sky-500 text-white shadow-xs'
@@ -300,13 +300,13 @@ export function HardwareModal({ isOpen, onClose }: HardwareModalProps) {
               {/* USB Dongle Visual */}
               <div
                 className={cn(
-                  'w-16 h-16 rounded-2xl flex items-center justify-center shrink-0 transition-colors',
+                  'w-14 h-14 rounded-2xl flex items-center justify-center shrink-0 transition-colors',
                   serialState.connected
                     ? 'bg-white border border-emerald-200'
                     : 'bg-white border border-sky-100 shadow-2xs'
                 )}
               >
-                <UsbDongleGraphic connected={serialState.connected} className="w-13 h-13" />
+                <UsbDongleGraphic connected={serialState.connected} className="w-11 h-11" />
               </div>
 
               {/* Minimal Flow Indicator */}
@@ -353,7 +353,7 @@ export function HardwareModal({ isOpen, onClose }: HardwareModalProps) {
           {/* STEP 2: Bluetooth Robot Scan & Connect */}
           <div
             className={cn(
-              'rounded-[32px] border-2 p-5 space-y-4 transition-all duration-300',
+              'rounded-[28px] border-2 px-5 py-3.5 space-y-3 transition-all duration-300',
               !serialState.connected
                 ? 'bg-slate-50/80 border-slate-200/80 opacity-55 pointer-events-none'
                 : isBleConnected
@@ -366,7 +366,7 @@ export function HardwareModal({ isOpen, onClose }: HardwareModalProps) {
                 {/* Step 2 Number / Lock / Check Badge */}
                 <div
                   className={cn(
-                    'w-10 h-10 rounded-2xl flex items-center justify-center text-base font-black shrink-0 transition-colors',
+                    'w-9 h-9 rounded-2xl flex items-center justify-center text-base font-black shrink-0 transition-colors',
                     isBleConnected
                       ? 'bg-emerald-500 text-white'
                       : serialState.connected
@@ -390,7 +390,7 @@ export function HardwareModal({ isOpen, onClose }: HardwareModalProps) {
                     isBleConnected ? { repeat: Infinity, duration: 2.2, ease: 'easeInOut' } : undefined
                   }
                   className={cn(
-                    'w-16 h-16 rounded-2xl flex items-center justify-center shrink-0 transition-colors',
+                    'w-14 h-14 rounded-2xl flex items-center justify-center shrink-0 transition-colors',
                     isBleConnected
                       ? 'bg-white border border-emerald-200'
                       : serialState.connected
@@ -408,7 +408,7 @@ export function HardwareModal({ isOpen, onClose }: HardwareModalProps) {
                             ? 'connecting'
                             : 'idle'
                     }
-                    className="w-13 h-13"
+                    className="w-11 h-11"
                   />
                 </motion.div>
 
@@ -508,7 +508,7 @@ export function HardwareModal({ isOpen, onClose }: HardwareModalProps) {
                         : 'Saved device'
                 }
                 className={cn(
-                  'rounded-2xl border-2 px-4 py-3 flex items-center justify-between gap-3 transition-colors',
+                  'rounded-2xl border-2 px-3.5 py-2 flex items-center justify-between gap-3 transition-colors',
                   autoStatus === 'connecting'
                     ? 'bg-amber-50/90 border-amber-200 text-amber-700'
                     : autoStatus === 'connected'
@@ -521,7 +521,7 @@ export function HardwareModal({ isOpen, onClose }: HardwareModalProps) {
                 <div className="flex items-center gap-3 min-w-0">
                   <div
                     className={cn(
-                      'w-11 h-11 rounded-xl flex items-center justify-center shrink-0 border',
+                      'w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border',
                       autoStatus === 'connecting'
                         ? 'bg-amber-100/80 border-amber-200 text-amber-600'
                         : autoStatus === 'connected'
@@ -531,13 +531,13 @@ export function HardwareModal({ isOpen, onClose }: HardwareModalProps) {
                             : 'bg-indigo-50 border-indigo-200 text-indigo-600'
                     )}
                   >
-                    <AutoConnectStatusIcon status={autoStatus} className="w-9 h-7" />
+                    <AutoConnectStatusIcon status={autoStatus} className="w-8 h-6.5" />
                   </div>
 
                   {hasSavedDevice && (
                     <span
                       title={savedMac.toUpperCase()}
-                      className="px-3 py-1.5 rounded-xl bg-white/90 border border-black/10 font-black text-slate-700 text-xs sm:text-sm truncate max-w-[260px]"
+                      className="px-3 py-1 rounded-xl bg-white/90 border border-black/10 font-black text-slate-700 text-xs sm:text-sm truncate max-w-[260px]"
                     >
                       {savedName || savedMac.toUpperCase()}
                     </span>
@@ -555,12 +555,12 @@ export function HardwareModal({ isOpen, onClose }: HardwareModalProps) {
                       disabled={isConnectingBle || isScanning}
                       title="Connect saved device"
                       aria-label="Connect saved device"
-                      className="w-11 h-11 rounded-xl bg-white hover:bg-indigo-50 border-2 border-indigo-200 text-indigo-600 flex items-center justify-center cursor-pointer transition-all active:scale-95 disabled:opacity-40"
+                      className="w-10 h-10 rounded-xl bg-white hover:bg-indigo-50 border-2 border-indigo-200 text-indigo-600 flex items-center justify-center cursor-pointer transition-all active:scale-95 disabled:opacity-40"
                     >
                       {autoStatus === 'failed' ? (
-                        <RotateCw className="w-5 h-5 stroke-[2.5]" />
+                        <RotateCw className="w-4.5 h-4.5 stroke-[2.5]" />
                       ) : (
-                        <BleConnectActionIcon className="w-7 h-5" />
+                        <BleConnectActionIcon className="w-6.5 h-5" />
                       )}
                     </button>
                   )}
@@ -573,28 +573,35 @@ export function HardwareModal({ isOpen, onClose }: HardwareModalProps) {
                       }}
                       title="Forget saved device"
                       aria-label="Forget saved device"
-                      className="w-11 h-11 rounded-xl bg-white hover:bg-rose-50 border-2 border-rose-200 text-rose-500 flex items-center justify-center cursor-pointer transition-all active:scale-95"
+                      className="w-10 h-10 rounded-xl bg-white hover:bg-rose-50 border-2 border-rose-200 text-rose-500 flex items-center justify-center cursor-pointer transition-all active:scale-95"
                     >
-                      <ForgetDeviceActionIcon className="w-6 h-6" />
+                      <ForgetDeviceActionIcon className="w-5.5 h-5.5" />
                     </button>
                   )}
                 </div>
               </div>
             )}
 
-            {/* Discovered Bluetooth Devices (Pure Visual Rows) */}
+            {/* Discovered Bluetooth Devices (Pure Visual Rows — 1st device always fits without scrolling; 2+ devices scroll inside list) */}
             {!isBleConnected && serialState.connected && (
-              <div className="max-h-64 overflow-y-auto space-y-2.5 pr-1 kid-scrollbar">
+              <div
+                className={cn(
+                  'space-y-2 kid-scrollbar',
+                  visibleScanDevices.length > 1
+                    ? 'max-h-[168px] overflow-y-auto pr-1'
+                    : 'overflow-visible'
+                )}
+              >
                 {visibleScanDevices.length === 0 ? (
                   <div
                     className={cn(
-                      'py-3 rounded-2xl border-2 border-dashed flex items-center justify-center transition-colors',
+                      'py-2 rounded-2xl border-2 border-dashed flex items-center justify-center transition-colors',
                       isScanning
                         ? 'bg-indigo-50/60 border-indigo-200'
                         : 'bg-white/80 border-slate-200'
                     )}
                   >
-                    <RadarEmptyGraphic scanning={isScanning} className="w-32 h-20" />
+                    <RadarEmptyGraphic scanning={isScanning} className="w-28 h-16" />
                   </div>
                 ) : (
                   visibleScanDevices.map((dev) => {
@@ -676,19 +683,19 @@ export function HardwareModal({ isOpen, onClose }: HardwareModalProps) {
         </div>
 
         {/* Footer Confirm Button (Icon Only) */}
-        <div className="px-8 pb-6 pt-2 flex items-center justify-center shrink-0">
+        <div className="px-8 pb-4 pt-1 flex items-center justify-center shrink-0">
           <button
             type="button"
             onClick={onClose}
             aria-label="Done"
             className={cn(
-              'w-full max-w-[260px] h-13 rounded-2xl text-white flex items-center justify-center shadow-sm cursor-pointer transition-all border-b-4 active:border-b-0 active:translate-y-[3px]',
+              'w-full max-w-[260px] h-11 rounded-2xl text-white flex items-center justify-center shadow-sm cursor-pointer transition-all border-b-4 active:border-b-0 active:translate-y-[3px]',
               isFullyConnected
                 ? 'bg-emerald-500 hover:bg-emerald-400 border-emerald-700'
                 : 'bg-slate-600 hover:bg-slate-500 border-slate-800'
             )}
           >
-            <Check className="w-7 h-7 stroke-[3]" />
+            <Check className="w-6.5 h-6.5 stroke-[3]" />
           </button>
         </div>
       </motion.div>
