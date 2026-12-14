@@ -345,6 +345,9 @@ export class Esp32BleBridge {
   private pendingRxBytes = 0;
   private pendingTxBytes = 0;
   private flushTimer: ReturnType<typeof setTimeout> | null = null;
+  private serialStatusTimer: ReturnType<typeof setTimeout> | null = null;
+  private pendingSerialAutoConnect = false;
+  private serialAutoConnectFallbackTimer: ReturnType<typeof setTimeout> | null = null;
 
   private beforeUnloadHandler: ((e: BeforeUnloadEvent) => void) | null = null;
   private listeners: { [K in keyof Esp32BleBridgeEventMap]?: Set<(payload: Esp32BleBridgeEventMap[K]) => void> } = {};
@@ -571,6 +574,40 @@ export class Esp32BleBridge {
     }
   }
 
+  private clearSerialAutoConnectFallback(): void {
+    if (this.serialAutoConnectFallbackTimer !== null) {
+      clearTimeout(this.serialAutoConnectFallbackTimer);
+      this.serialAutoConnectFallbackTimer = null;
+    }
+  }
+
+  private scheduleSerialAutoConnectFallback(
+    savedMac: string,
+    bleState: BleState,
+    autoConnectStatus: AutoConnectStatus
+  ): void {
+    if (!this.pendingSerialAutoConnect) return;
+    if (!savedMac || bleState !== 'IDLE' || autoConnectStatus !== 'idle') {
+      this.pendingSerialAutoConnect = false;
+      this.clearSerialAutoConnectFallback();
+      return;
+    }
+    this.clearSerialAutoConnectFallback();
+    this.serialAutoConnectFallbackTimer = setTimeout(() => {
+      this.serialAutoConnectFallbackTimer = null;
+      if (!this.pendingSerialAutoConnect) return;
+      this.pendingSerialAutoConnect = false;
+      if (
+        this._serialConnected &&
+        this._status.savedMac &&
+        this._status.bleState === 'IDLE' &&
+        this._status.autoConnectStatus === 'idle'
+      ) {
+        void this.connectSavedDevice();
+      }
+    }, 260);
+  }
+
   // ---- 串口生命周期 ----
 
   setBaudRate(baudRate: number): void {
@@ -618,6 +655,8 @@ export class Esp32BleBridge {
       this._status = createInitialStatus();
       this._serialConnected = true;
       this._isConnectingSerial = false;
+      this.pendingSerialAutoConnect = true;
+      this.clearSerialAutoConnectFallback();
       this.updateReloadGuard(true);
       this.emit('state', this._status);
       this.emit('gatt', this._gattServices);
@@ -632,8 +671,13 @@ export class Esp32BleBridge {
 
       void this.startReadLoop(port);
 
+      if (this.serialStatusTimer !== null) {
+        clearTimeout(this.serialStatusTimer);
+        this.serialStatusTimer = null;
+      }
       if (this.autoStatusOnConnect) {
-        setTimeout(() => {
+        this.serialStatusTimer = setTimeout(() => {
+          this.serialStatusTimer = null;
           if (this._serialConnected) {
             void this.sendCommand('AUTO_RECONN 0', true);
             void this.sendCommand('STATUS', true);
@@ -673,6 +717,12 @@ export class Esp32BleBridge {
     }
 
     this._acceptScanResults = false;
+    this.pendingSerialAutoConnect = false;
+    this.clearSerialAutoConnectFallback();
+    if (this.serialStatusTimer !== null) {
+      clearTimeout(this.serialStatusTimer);
+      this.serialStatusTimer = null;
+    }
     this.readingActive = false;
     this.rawModeActive = false;
     this.updateReloadGuard(false);
@@ -870,6 +920,7 @@ export class Esp32BleBridge {
           'EVT',
           `ESP32-C3 固件就绪 (v${fw})${savedMac ? ` · 已记住蓝牙 ${savedMac} (Public)` : ''}`
         );
+        this.scheduleSerialAutoConnectFallback(savedMac, 'IDLE', autoConnectStatus);
         break;
       }
       case 'pong': {
@@ -931,9 +982,12 @@ export class Esp32BleBridge {
           });
         }
         this.appendLog('EVT', `同步状态: BLE=${String(obj.ble_state)} · MTU=${String(obj.mtu)}`);
+        this.scheduleSerialAutoConnectFallback(savedMac, nextBleState, autoConnectStatus);
         break;
       }
       case 'auto_connect': {
+        this.pendingSerialAutoConnect = false;
+        this.clearSerialAutoConnectFallback();
         const acStatus = normalizeAutoConnectStatus(obj.status);
         const mac = String(obj.mac ?? this._status.savedMac).toLowerCase();
         const addrType = Number(obj.addr_type ?? this._status.savedAddrType);
@@ -1029,6 +1083,8 @@ export class Esp32BleBridge {
         break;
       }
       case 'connecting': {
+        this.pendingSerialAutoConnect = false;
+        this.clearSerialAutoConnectFallback();
         const addr = String(obj.addr ?? '');
         const isAuto = Boolean(obj.auto);
         this.updateStatus((prev) => ({
@@ -1041,10 +1097,16 @@ export class Esp32BleBridge {
         break;
       }
       case 'connected': {
+        this.pendingSerialAutoConnect = false;
+        this.clearSerialAutoConnectFallback();
         const addr = String(obj.addr ?? '');
         const name = String(obj.name ?? '');
         const mtu = Number(obj.mtu ?? 23);
         const addrType = Number(obj.addr_type ?? 0);
+        const wasAutoConnectingToSaved =
+          this._status.autoConnectStatus === 'connecting' &&
+          Boolean(this._status.savedMac) &&
+          this._status.savedMac === addr.toLowerCase();
         this._gattServices = [];
         this.emit('gatt', []);
         this.updateStatus((prev) => ({
@@ -1057,7 +1119,17 @@ export class Esp32BleBridge {
           mtu,
           txBytes: 0,
           rxBytes: 0,
+          autoConnectStatus: wasAutoConnectingToSaved ? 'connected' : prev.autoConnectStatus,
+          autoConnectError: wasAutoConnectingToSaved ? '' : prev.autoConnectError,
         }));
+        if (wasAutoConnectingToSaved) {
+          this.emit('autoConnectState', {
+            status: 'connected',
+            mac: this._status.savedMac,
+            addrType: this._status.savedAddrType,
+            name: name || this._status.savedName,
+          });
+        }
         this.emit('connected', { addr, name, addrType, mtu });
         this.appendLog('EVT', `已连接 ${name || addr} (${addrType === 1 ? 'Random' : 'Public'}) · 协商 MTU=${mtu}`);
         break;
@@ -1158,6 +1230,8 @@ export class Esp32BleBridge {
         break;
       }
       case 'target_cleared': {
+        this.pendingSerialAutoConnect = false;
+        this.clearSerialAutoConnectFallback();
         this.updateStatus((prev) => ({
           ...prev,
           savedMac: '',
@@ -1268,6 +1342,8 @@ export class Esp32BleBridge {
   }
 
   startScan(durationSec = 8): Promise<void> {
+    this.pendingSerialAutoConnect = false;
+    this.clearSerialAutoConnectFallback();
     this._acceptScanResults = true;
     this._scanDevices = [];
     this.notifyAny();
@@ -1325,11 +1401,14 @@ export class Esp32BleBridge {
       this.emit('error', { code: 'SERIAL_NOT_CONNECTED', message: '串口未连接，请先连接 ESP32-C3 串口' });
       return;
     }
+    this.pendingSerialAutoConnect = false;
+    this.clearSerialAutoConnectFallback();
     const wasScanning = this._status.bleState === 'SCANNING';
     this.updateStatus((prev) => ({
       ...prev,
       bleState: 'CONNECTING',
       connectingAddr: macOrName.toLowerCase(),
+      autoConnectStatus: prev.autoConnectStatus === 'connecting' ? 'idle' : prev.autoConnectStatus,
     }));
     if (wasScanning) {
       await this.stopScan();
@@ -1403,6 +1482,8 @@ export class Esp32BleBridge {
 
   /** 忘记 ESP32-C3 已记录的蓝牙设备，清除 NVS 后下次连串口不再自动连接 */
   forgetDevice(): Promise<void> {
+    this.pendingSerialAutoConnect = false;
+    this.clearSerialAutoConnectFallback();
     return this.sendCommand('FORGET_TARGET');
   }
 
@@ -1412,6 +1493,8 @@ export class Esp32BleBridge {
       this.emit('error', { code: 'SERIAL_NOT_CONNECTED', message: '串口未连接，请先连接 ESP32-C3 串口' });
       return Promise.resolve();
     }
+    this.pendingSerialAutoConnect = false;
+    this.clearSerialAutoConnectFallback();
     this.updateStatus((prev) => ({
       ...prev,
       bleState: 'CONNECTING',
