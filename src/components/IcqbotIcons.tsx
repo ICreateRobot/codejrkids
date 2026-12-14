@@ -702,7 +702,7 @@ export function ConnectionLinkDiagram({
       {/* 节点 1：电脑 / 编程软件 */}
       <div className="relative flex flex-col items-center">
         <div
-          className={`w-15 h-14 sm:w-16 sm:h-15 rounded-2xl border-2 flex items-center justify-center shadow-xs transition-all ${
+          className={`w-15 h-14 sm:w-16 sm:h-15 rounded-2xl border-2 flex items-center justify-center shadow-xs transition-all duration-300 ease-out ${
             serialConnected
               ? 'bg-white border-emerald-300 shadow-emerald-100'
               : 'bg-white border-sky-200 shadow-sky-100'
@@ -725,18 +725,23 @@ export function ConnectionLinkDiagram({
 
       {/* 连线 1：USB 串口有线连接 */}
       <div className="flex items-center gap-1.5 flex-1 max-w-[112px]">
-        <div className="relative flex-1 h-2 rounded-full overflow-hidden bg-slate-200/80">
-          {serialConnected ? (
-            <div className="absolute inset-0 bg-emerald-400 rounded-full" />
-          ) : (
-            <div className="absolute inset-0 border-t-2 border-dashed border-sky-400/80 top-[3px]" />
-          )}
+        <div className="relative flex-1 h-2 rounded-full overflow-hidden bg-slate-200/80 transition-colors duration-300">
+          <div
+            className={`absolute inset-0 border-t-2 border-dashed border-sky-400/80 top-[3px] transition-opacity duration-300 ${
+              serialConnected ? 'opacity-0' : 'opacity-100'
+            }`}
+          />
+          <div
+            className={`absolute inset-0 bg-emerald-400 rounded-full transition-opacity duration-300 ${
+              serialConnected ? 'opacity-100' : 'opacity-0'
+            }`}
+          />
         </div>
         <div
-          className={`w-7 h-7 rounded-full flex items-center justify-center border-2 transition-all shrink-0 shadow-xs ${
+          className={`w-7 h-7 rounded-full flex items-center justify-center border-2 transition-all duration-300 ease-out shrink-0 shadow-xs ${
             serialConnected
               ? 'bg-emerald-500 border-emerald-600 text-white'
-              : 'bg-sky-50 border-sky-400 text-sky-600 animate-pulse'
+              : 'bg-sky-50 border-sky-400 text-sky-600'
           }`}
         >
           {serialConnected ? (
@@ -752,18 +757,23 @@ export function ConnectionLinkDiagram({
             </svg>
           )}
         </div>
-        <div className="relative flex-1 h-2 rounded-full overflow-hidden bg-slate-200/80">
-          {serialConnected ? (
-            <div className="absolute inset-0 bg-emerald-400 rounded-full" />
-          ) : (
-            <div className="absolute inset-0 border-t-2 border-dashed border-sky-400/80 top-[3px]" />
-          )}
+        <div className="relative flex-1 h-2 rounded-full overflow-hidden bg-slate-200/80 transition-colors duration-300">
+          <div
+            className={`absolute inset-0 border-t-2 border-dashed border-sky-400/80 top-[3px] transition-opacity duration-300 ${
+              serialConnected ? 'opacity-0' : 'opacity-100'
+            }`}
+          />
+          <div
+            className={`absolute inset-0 bg-emerald-400 rounded-full transition-opacity duration-300 ${
+              serialConnected ? 'opacity-100' : 'opacity-0'
+            }`}
+          />
         </div>
       </div>
 
       {/* 节点 2：ESP32-C3 USB 中继器 */}
       <div
-        className={`relative w-15 h-14 sm:w-16 sm:h-15 rounded-2xl border-2 flex items-center justify-center transition-all shadow-xs ${
+        className={`relative w-15 h-14 sm:w-16 sm:h-15 rounded-2xl border-2 flex items-center justify-center transition-all duration-300 ease-out shadow-xs ${
           serialConnected
             ? 'bg-emerald-50/90 border-emerald-400 shadow-emerald-100'
             : 'bg-sky-50/90 border-sky-300'
@@ -774,23 +784,31 @@ export function ConnectionLinkDiagram({
 
       {/* 连线 2：蓝牙无线中继链路 */}
       <div className="flex items-center gap-1.5 flex-1 max-w-[112px]">
-        <div className="relative flex-1 h-2 rounded-full overflow-hidden bg-slate-200/80">
-          {bleConnected ? (
-            <div className="absolute inset-0 bg-emerald-400 rounded-full" />
-          ) : bleConnecting || bleScanning ? (
-            <div className="absolute inset-0 bg-amber-400/90 rounded-full animate-pulse" />
-          ) : serialConnected ? (
-            <div className="absolute inset-0 border-t-2 border-dashed border-indigo-400/80 top-[3px]" />
-          ) : null}
+        <div className="relative flex-1 h-2 rounded-full overflow-hidden bg-slate-200/80 transition-colors duration-300">
+          <div
+            className={`absolute inset-0 border-t-2 border-dashed border-indigo-400/80 top-[3px] transition-opacity duration-300 ${
+              serialConnected && !bleConnected && !bleConnecting && !bleScanning ? 'opacity-100' : 'opacity-0'
+            }`}
+          />
+          <div
+            className={`absolute inset-0 bg-amber-400/90 rounded-full transition-opacity duration-300 ${
+              !bleConnected && (bleConnecting || bleScanning) ? 'opacity-100 animate-pulse' : 'opacity-0'
+            }`}
+          />
+          <div
+            className={`absolute inset-0 bg-emerald-400 rounded-full transition-opacity duration-300 ${
+              bleConnected ? 'opacity-100' : 'opacity-0'
+            }`}
+          />
         </div>
         <div
-          className={`w-7 h-7 rounded-full flex items-center justify-center border-2 transition-all shrink-0 shadow-xs ${
+          className={`w-7 h-7 rounded-full flex items-center justify-center border-2 transition-all duration-300 ease-out shrink-0 shadow-xs ${
             bleConnected
               ? 'bg-emerald-500 border-emerald-600 text-white'
               : bleConnecting || bleScanning
                 ? 'bg-amber-400 border-amber-500 text-white animate-pulse'
                 : serialConnected
-                  ? 'bg-indigo-50 border-indigo-400 text-indigo-600 animate-pulse'
+                  ? 'bg-indigo-50 border-indigo-400 text-indigo-600'
                   : 'bg-slate-100 border-slate-300 text-slate-400'
           }`}
         >
@@ -811,20 +829,28 @@ export function ConnectionLinkDiagram({
             </svg>
           )}
         </div>
-        <div className="relative flex-1 h-2 rounded-full overflow-hidden bg-slate-200/80">
-          {bleConnected ? (
-            <div className="absolute inset-0 bg-emerald-400 rounded-full" />
-          ) : bleConnecting || bleScanning ? (
-            <div className="absolute inset-0 bg-amber-400/90 rounded-full animate-pulse" />
-          ) : serialConnected ? (
-            <div className="absolute inset-0 border-t-2 border-dashed border-indigo-400/80 top-[3px]" />
-          ) : null}
+        <div className="relative flex-1 h-2 rounded-full overflow-hidden bg-slate-200/80 transition-colors duration-300">
+          <div
+            className={`absolute inset-0 border-t-2 border-dashed border-indigo-400/80 top-[3px] transition-opacity duration-300 ${
+              serialConnected && !bleConnected && !bleConnecting && !bleScanning ? 'opacity-100' : 'opacity-0'
+            }`}
+          />
+          <div
+            className={`absolute inset-0 bg-amber-400/90 rounded-full transition-opacity duration-300 ${
+              !bleConnected && (bleConnecting || bleScanning) ? 'opacity-100 animate-pulse' : 'opacity-0'
+            }`}
+          />
+          <div
+            className={`absolute inset-0 bg-emerald-400 rounded-full transition-opacity duration-300 ${
+              bleConnected ? 'opacity-100' : 'opacity-0'
+            }`}
+          />
         </div>
       </div>
 
       {/* 节点 3：蓝牙机器人 */}
       <div
-        className={`relative w-15 h-14 sm:w-16 sm:h-15 rounded-2xl border-2 flex items-center justify-center transition-all shadow-xs ${
+        className={`relative w-15 h-14 sm:w-16 sm:h-15 rounded-2xl border-2 flex items-center justify-center transition-all duration-300 ease-out shadow-xs ${
           bleConnected
             ? 'bg-emerald-50/90 border-emerald-400 shadow-emerald-100'
             : bleConnecting
