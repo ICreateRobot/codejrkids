@@ -88,6 +88,8 @@ export function HardwareModal({ isOpen, onClose }: HardwareModalProps) {
   const bridge = icqbotController.bridge;
   const isBleConnected = bridgeStatus.bleState === 'CONNECTED';
 
+  const autoStatus = autoConnectState.status;
+
   // 串口连接成功时，先隐藏上一次遗留的蓝牙设备列表，直到重新扫描
   const prevSerialConnectedRef = useRef(serialState.connected);
   useEffect(() => {
@@ -97,33 +99,71 @@ export function HardwareModal({ isOpen, onClose }: HardwareModalProps) {
     prevSerialConnectedRef.current = serialState.connected;
   }, [serialState.connected]);
 
-  // 连接界面打开期间，当蓝牙从未连接变为连接成功时自动关闭弹窗
-  const prevBleConnectedRef = useRef(isBleConnected);
+  // 仅当通过“已记住的蓝牙”自动连接成功时自动关闭弹窗；手动选择蓝牙连接（含随后点击记住）不自动关闭
+  const wasBleConnectedBeforeOpenRef = useRef(isBleConnected);
+  const manualConnectRef = useRef(false);
+  const autoCloseScheduledRef = useRef(false);
+  const autoCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+
+  useEffect(() => {
+    const unsubAuto = icqbotController.bridge.on('autoConnectState', (info) => {
+      if (info.status === 'connecting') {
+        manualConnectRef.current = false;
+      }
+    });
+    return () => {
+      unsubAuto();
+      if (autoCloseTimerRef.current !== null) {
+        clearTimeout(autoCloseTimerRef.current);
+        autoCloseTimerRef.current = null;
+      }
+    };
+  }, []);
+
   useEffect(() => {
     if (!isOpen) {
-      prevBleConnectedRef.current = isBleConnected;
+      if (autoCloseTimerRef.current !== null) {
+        clearTimeout(autoCloseTimerRef.current);
+        autoCloseTimerRef.current = null;
+      }
+      wasBleConnectedBeforeOpenRef.current = isBleConnected;
+      manualConnectRef.current = false;
+      autoCloseScheduledRef.current = false;
       return;
     }
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    if (!prevBleConnectedRef.current && isBleConnected) {
-      timer = setTimeout(() => {
+
+    if (!isBleConnected) {
+      if (autoCloseTimerRef.current !== null) {
+        clearTimeout(autoCloseTimerRef.current);
+        autoCloseTimerRef.current = null;
+      }
+      wasBleConnectedBeforeOpenRef.current = false;
+      autoCloseScheduledRef.current = false;
+      if (bridgeStatus.bleState === 'IDLE') {
+        manualConnectRef.current = false;
+      }
+      return;
+    }
+
+    if (
+      !wasBleConnectedBeforeOpenRef.current &&
+      !manualConnectRef.current &&
+      autoStatus === 'connected' &&
+      !autoCloseScheduledRef.current
+    ) {
+      autoCloseScheduledRef.current = true;
+      autoCloseTimerRef.current = setTimeout(() => {
+        autoCloseTimerRef.current = null;
         onCloseRef.current();
       }, 450);
     }
-    prevBleConnectedRef.current = isBleConnected;
-    return () => {
-      if (timer !== null) {
-        clearTimeout(timer);
-      }
-    };
-  }, [isOpen, isBleConnected]);
+  }, [isOpen, isBleConnected, autoStatus, bridgeStatus.bleState]);
 
   if (!isOpen) return null;
 
   const isScanning = bridgeStatus.bleState === 'SCANNING';
-  const autoStatus = autoConnectState.status;
   const isAutoConnecting = autoStatus === 'connecting';
   const isConnectingBle = bridgeStatus.bleState === 'CONNECTING' || isAutoConnecting;
   const isFullyConnected = serialState.connected && isBleConnected;
@@ -581,6 +621,7 @@ export function HardwareModal({ isOpen, onClose }: HardwareModalProps) {
                       type="button"
                       onClick={() => {
                         setHasBleError(false);
+                        manualConnectRef.current = false;
                         void bridge.connectSavedDevice();
                       }}
                       disabled={isConnectingBle || isScanning}
@@ -687,6 +728,7 @@ export function HardwareModal({ isOpen, onClose }: HardwareModalProps) {
                           type="button"
                           onClick={() => {
                             setHasBleError(false);
+                            manualConnectRef.current = true;
                             void bridge.connectBle(dev.addr, dev.addrType);
                           }}
                           disabled={isConnectingBle}
