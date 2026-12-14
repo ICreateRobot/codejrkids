@@ -4,17 +4,14 @@ import {
   AlertTriangle,
   ArrowRight,
   Bluetooth,
-  BluetoothOff,
   Check,
   ExternalLink,
-  Globe,
   Link2,
   Loader2,
   Lock,
   RotateCw,
   Settings2,
   Sparkles,
-  Usb,
   X,
 } from 'lucide-react';
 import { cn } from '../lib/utils';
@@ -42,11 +39,64 @@ interface HardwareModalProps {
 
 const BAUD_OPTIONS = [115200, 460800, 921600] as const;
 
+function toEnglishErrorMessage(code?: string, rawMessage?: string): string {
+  const msg = (rawMessage ?? '').trim();
+  const hasChinese = (s: string) => /[\u4e00-\u9fff]/.test(s);
+
+  if (code === 'UNSUPPORTED') {
+    return 'Web Serial API is not supported in this browser. Please use desktop Chrome or Edge (89+).';
+  }
+  if (code === 'IFRAME_BLOCKED') {
+    return 'Web Serial permission is blocked in this preview frame. Open this app in a new tab to authorize serial access.';
+  }
+  if (code === 'SERIAL_NOT_CONNECTED') {
+    return 'Serial port is not connected. Please connect USB serial first.';
+  }
+  if (code === 'NO_SAVED_TARGET') {
+    return 'No saved Bluetooth device found on ESP32-C3.';
+  }
+  if (code === 'BAD_ARG') {
+    return 'Invalid Bluetooth MAC address.';
+  }
+  if (code === 'BAD_HEX') {
+    return 'Invalid hexadecimal data format.';
+  }
+
+  const cleaned = msg
+    .replace(/^无法打开串口:\s*/i, 'Failed to open serial port: ')
+    .replace(/^串口发送失败:\s*/i, 'Serial write failed: ')
+    .replace(/^串口读取中断:\s*/i, 'Serial read interrupted: ')
+    .trim();
+
+  if (cleaned && !hasChinese(cleaned)) {
+    return code && code !== 'SERIAL_ERR' ? `[${code}] ${cleaned}` : cleaned;
+  }
+
+  switch (code) {
+    case 'CONN_FAIL':
+      return '[CONN_FAIL] Bluetooth connection failed. Check that the device is powered on and nearby.';
+    case 'NOT_FOUND':
+      return '[NOT_FOUND] Target Bluetooth device not found.';
+    case 'BUSY':
+      return '[BUSY] Bluetooth adapter is busy. Please wait and try again.';
+    case 'AUTO_CONNECT_FAILED':
+      return '[AUTO_CONNECT_FAILED] Auto-connect to saved device failed. Check if the device is powered on.';
+    case 'SERIAL_ERR':
+      return 'Failed to open USB serial port.';
+    case 'SERIAL_WRITE_ERR':
+      return '[SERIAL_WRITE_ERR] Failed to send command over serial port.';
+    default:
+      return code ? `[${code}] Connection error occurred.` : 'Connection error occurred.';
+  }
+}
+
 export function HardwareModal({ isOpen, onClose }: HardwareModalProps) {
   const [snapshot, setSnapshot] = useState<IcqbotSnapshot>(() => icqbotController.getSnapshot());
   const [selectedBaud, setSelectedBaud] = useState<number>(snapshot.serialState.baudRate || 115200);
   const [showBaudPicker, setShowBaudPicker] = useState(false);
-  const [hasBleError, setHasBleError] = useState(false);
+  const [bleErrorDetail, setBleErrorDetail] = useState<{ code?: string; message: string } | null>(null);
+  const [dismissedSerialErrorText, setDismissedSerialErrorText] = useState<string | null>(null);
+  const [showErrorPopup, setShowErrorPopup] = useState(false);
   const [hideStaleScanDevices, setHideStaleScanDevices] = useState(false);
 
   useEffect(() => {
@@ -54,16 +104,25 @@ export function HardwareModal({ isOpen, onClose }: HardwareModalProps) {
     const unsub = icqbotController.subscribeSnapshot(() => {
       setSnapshot(icqbotController.getSnapshot());
     });
-    const unsubErr = icqbotController.bridge.on('error', ({ code }) => {
+    const unsubErr = icqbotController.bridge.on('error', ({ code, message }) => {
       if (code !== 'SERIAL_READ_ERR') {
-        setHasBleError(true);
+        setBleErrorDetail({ code, message });
       }
     });
     const unsubConn = icqbotController.bridge.on('connected', () => {
-      setHasBleError(false);
+      setBleErrorDetail(null);
+      setShowErrorPopup(false);
     });
-    const unsubAutoConn = icqbotController.bridge.on('autoConnectState', () => {
-      setHasBleError(false);
+    const unsubAutoConn = icqbotController.bridge.on('autoConnectState', (info) => {
+      if (info.status === 'failed') {
+        setBleErrorDetail({
+          code: info.code || 'AUTO_CONNECT_FAILED',
+          message: info.error || '',
+        });
+      } else if (info.status === 'connecting' || info.status === 'connected') {
+        setBleErrorDetail(null);
+        setShowErrorPopup(false);
+      }
     });
     return () => {
       unsub();
@@ -186,8 +245,24 @@ export function HardwareModal({ isOpen, onClose }: HardwareModalProps) {
         ? autoStatus
         : 'idle';
 
+  const clearConnectionError = () => {
+    setBleErrorDetail(null);
+    setDismissedSerialErrorText(null);
+    setShowErrorPopup(false);
+  };
+
+  const activeErrorMessage: string | null = !serialState.supported
+    ? toEnglishErrorMessage('UNSUPPORTED')
+    : serialState.error && dismissedSerialErrorText !== serialState.error
+      ? serialState.iframeBlocked
+        ? toEnglishErrorMessage('IFRAME_BLOCKED')
+        : toEnglishErrorMessage('SERIAL_ERR', serialState.error)
+      : bleErrorDetail
+        ? toEnglishErrorMessage(bleErrorDetail.code, bleErrorDetail.message)
+        : null;
+
   const handleConnectSerial = async () => {
-    setHasBleError(false);
+    clearConnectionError();
     setShowBaudPicker(false);
     setHideStaleScanDevices(true);
     bridge.setBaudRate(selectedBaud);
@@ -234,7 +309,10 @@ export function HardwareModal({ isOpen, onClose }: HardwareModalProps) {
             <div className="relative">
               <button
                 type="button"
-                onClick={() => setShowBaudPicker((v) => !v)}
+                onClick={() => {
+                  setShowErrorPopup(false);
+                  setShowBaudPicker((v) => !v);
+                }}
                 disabled={serialState.connected}
                 aria-label="Baud Rate"
                 className={cn(
@@ -280,15 +358,102 @@ export function HardwareModal({ isOpen, onClose }: HardwareModalProps) {
               </AnimatePresence>
             </div>
 
-            {/* Close Button */}
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Close"
-              className="w-10 h-10 rounded-2xl bg-white hover:bg-rose-50 hover:text-rose-500 text-slate-400 border border-slate-200/80 shadow-2xs flex items-center justify-center transition-all active:scale-90 cursor-pointer"
-            >
-              <X className="w-5 h-5 stroke-[2.5]" />
-            </button>
+            {/* Right Controls: Single Red Error Icon (when error exists) + Close Button */}
+            <div className="flex items-center gap-2">
+              {activeErrorMessage && (
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowBaudPicker(false);
+                      setShowErrorPopup((v) => !v);
+                    }}
+                    title="View Error Details"
+                    aria-label="Connection Error"
+                    className={cn(
+                      'w-10 h-10 rounded-2xl border-2 flex items-center justify-center transition-all active:scale-95 cursor-pointer shadow-2xs',
+                      showErrorPopup
+                        ? 'bg-rose-500 border-rose-600 text-white'
+                        : 'bg-rose-50 hover:bg-rose-100 border-rose-300 text-rose-500'
+                    )}
+                  >
+                    <AlertTriangle className="w-5 h-5 stroke-[2.5]" />
+                  </button>
+
+                  <AnimatePresence>
+                    {showErrorPopup && (
+                      <motion.div
+                        initial={{ opacity: 0, scale: 0.94, y: -4 }}
+                        animate={{ opacity: 1, scale: 1, y: 0 }}
+                        exit={{ opacity: 0, scale: 0.94, y: -4 }}
+                        className="absolute right-0 top-12 z-40 w-[460px] sm:w-[500px] max-w-[calc(100vw-4rem)] rounded-3xl bg-white border-2 border-rose-200 shadow-2xl p-5 text-left"
+                      >
+                        <div className="flex items-center justify-between gap-3 mb-3">
+                          <div className="flex items-center gap-2 text-rose-600">
+                            <AlertTriangle className="w-5.5 h-5.5 stroke-[2.5] shrink-0" />
+                            <span className="text-base font-black tracking-wide uppercase">
+                              Error
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            {serialState.supported && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (serialState.error) {
+                                    setDismissedSerialErrorText(serialState.error);
+                                  }
+                                  setBleErrorDetail(null);
+                                  setShowErrorPopup(false);
+                                }}
+                                aria-label="Clear Error"
+                                className="px-3 py-1.5 rounded-xl text-sm font-bold text-slate-500 hover:bg-slate-100 cursor-pointer transition-colors"
+                              >
+                                Clear
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => setShowErrorPopup(false)}
+                              aria-label="Close Error Window"
+                              className="w-8 h-8 rounded-xl hover:bg-rose-50 text-slate-400 hover:text-rose-500 flex items-center justify-center cursor-pointer transition-colors"
+                            >
+                              <X className="w-4.5 h-4.5 stroke-[2.5]" />
+                            </button>
+                          </div>
+                        </div>
+
+                        <p className="text-base font-semibold text-slate-700 leading-relaxed break-words select-text max-h-56 overflow-y-auto pr-1">
+                          {activeErrorMessage}
+                        </p>
+
+                        {serialState.iframeBlocked && typeof window !== 'undefined' && (
+                          <a
+                            href={window.location.href}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="mt-4 inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-sm font-bold transition-colors"
+                          >
+                            <ExternalLink className="w-4 h-4" />
+                            <span>Open in new tab</span>
+                          </a>
+                        )}
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
+              )}
+
+              {/* Close Button */}
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Close"
+                className="w-10 h-10 rounded-2xl bg-white hover:bg-rose-50 hover:text-rose-500 text-slate-400 border border-slate-200/80 shadow-2xs flex items-center justify-center transition-all active:scale-90 cursor-pointer"
+              >
+                <X className="w-5 h-5 stroke-[2.5]" />
+              </button>
+            </div>
           </div>
 
           {/* 3-Node Visual Relay Diagram */}
@@ -302,49 +467,6 @@ export function HardwareModal({ isOpen, onClose }: HardwareModalProps) {
 
         {/* Scrollable Pure-Icon Flow */}
         <div className="flex-1 min-h-0 overflow-y-auto px-8 pb-3 pt-1 space-y-3 kid-scrollbar">
-          {/* Pure-Icon Error / Unsupported Indicators */}
-          {!serialState.supported && (
-            <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 flex items-center justify-center gap-4 text-rose-500">
-              <Globe className="w-6 h-6" />
-              <AlertTriangle className="w-6 h-6" />
-              <Usb className="w-6 h-6 opacity-50" />
-            </div>
-          )}
-
-          {serialState.error && (
-            <div className="p-3 rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-center gap-4 text-amber-600">
-              <Usb className="w-6 h-6" />
-              <AlertTriangle className="w-6 h-6" />
-              {serialState.iframeBlocked && typeof window !== 'undefined' && (
-                <a
-                  href={window.location.href}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label="Open in new tab"
-                  className="inline-flex items-center justify-center w-11 h-9 rounded-xl bg-amber-500 hover:bg-amber-600 border-b-3 border-amber-700 active:border-b-0 active:translate-y-[2px] text-white transition-all"
-                >
-                  <ExternalLink className="w-4.5 h-4.5" />
-                </a>
-              )}
-            </div>
-          )}
-
-          {hasBleError && (
-            <div className="p-2.5 px-4 rounded-2xl bg-rose-50 border border-rose-200 flex items-center justify-between text-rose-500">
-              <div className="flex items-center gap-3">
-                <BluetoothOff className="w-5 h-5" />
-                <AlertTriangle className="w-5 h-5" />
-              </div>
-              <button
-                type="button"
-                onClick={() => setHasBleError(false)}
-                aria-label="Dismiss"
-                className="w-8 h-8 rounded-xl hover:bg-rose-100 text-rose-500 flex items-center justify-center cursor-pointer transition-colors"
-              >
-                <X className="w-4 h-4 stroke-[2.5]" />
-              </button>
-            </div>
-          )}
 
           {/* STEP 1: USB Serial Dongle */}
           <div
@@ -502,7 +624,7 @@ export function HardwareModal({ isOpen, onClose }: HardwareModalProps) {
                   <button
                     type="button"
                     onClick={() => {
-                      setHasBleError(false);
+                      clearConnectionError();
                       void bridge.rememberDevice(
                         bridgeStatus.connectedAddr,
                         0,
@@ -544,7 +666,7 @@ export function HardwareModal({ isOpen, onClose }: HardwareModalProps) {
                 <button
                   type="button"
                   onClick={() => {
-                    setHasBleError(false);
+                    clearConnectionError();
                     if (isScanning) {
                       void bridge.stopScan();
                     } else {
@@ -620,7 +742,7 @@ export function HardwareModal({ isOpen, onClose }: HardwareModalProps) {
                     <button
                       type="button"
                       onClick={() => {
-                        setHasBleError(false);
+                        clearConnectionError();
                         manualConnectRef.current = false;
                         void bridge.connectSavedDevice();
                       }}
@@ -640,7 +762,7 @@ export function HardwareModal({ isOpen, onClose }: HardwareModalProps) {
                     <button
                       type="button"
                       onClick={() => {
-                        setHasBleError(false);
+                        clearConnectionError();
                         void bridge.forgetDevice();
                       }}
                       title="Forget saved device"
@@ -727,7 +849,7 @@ export function HardwareModal({ isOpen, onClose }: HardwareModalProps) {
                         <button
                           type="button"
                           onClick={() => {
-                            setHasBleError(false);
+                            clearConnectionError();
                             manualConnectRef.current = true;
                             void bridge.connectBle(dev.addr, dev.addrType);
                           }}
