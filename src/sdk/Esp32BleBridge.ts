@@ -108,6 +108,7 @@ export interface SerialConnectionState {
   supported: boolean;
   connected: boolean;
   connecting: boolean;
+  disconnecting?: boolean;
   baudRate: number;
   error: string;
   iframeBlocked: boolean;
@@ -320,6 +321,7 @@ export class Esp32BleBridge {
   private _isIframeBlocked = false;
   private _serialConnected = false;
   private _isConnectingSerial = false;
+  private _isDisconnectingSerial = false;
   private _baudRate: number;
   private _serialError = '';
 
@@ -339,6 +341,8 @@ export class Esp32BleBridge {
   private textDecoder = new TextDecoder();
   private textEncoder = new TextEncoder();
   private lineBuffer = '';
+  private disconnectPromise: Promise<void> | null = null;
+  private hasCheckedInitialSerialStatus = false;
 
   // 批量刷新缓存，防止高频 BLE 通知阻塞页面渲染
   private pendingLogs: LogEntry[] = [];
@@ -350,6 +354,7 @@ export class Esp32BleBridge {
   private serialAutoConnectFallbackTimer: ReturnType<typeof setTimeout> | null = null;
 
   private beforeUnloadHandler: ((e: BeforeUnloadEvent) => void) | null = null;
+  private pageHideHandler: (() => void) | null = null;
   private listeners: { [K in keyof Esp32BleBridgeEventMap]?: Set<(payload: Esp32BleBridgeEventMap[K]) => void> } = {};
   private anyListeners = new Set<() => void>();
 
@@ -378,6 +383,10 @@ export class Esp32BleBridge {
 
   get isConnectingSerial(): boolean {
     return this._isConnectingSerial;
+  }
+
+  get isDisconnectingSerial(): boolean {
+    return this._isDisconnectingSerial;
   }
 
   get baudRate(): number {
@@ -417,6 +426,7 @@ export class Esp32BleBridge {
       supported: this._isSupported,
       connected: this._serialConnected,
       connecting: this._isConnectingSerial,
+      disconnecting: this._isDisconnectingSerial,
       baudRate: this._baudRate,
       error: this._serialError,
       iframeBlocked: this._isIframeBlocked,
@@ -560,17 +570,49 @@ export class Esp32BleBridge {
 
   private updateReloadGuard(active: boolean): void {
     if (typeof window === 'undefined') return;
-    if (active && this.preventReloadWhenConnected) {
-      if (!this.beforeUnloadHandler) {
+    if (active) {
+      if (this.preventReloadWhenConnected && !this.beforeUnloadHandler) {
         this.beforeUnloadHandler = (e: BeforeUnloadEvent) => {
           e.preventDefault();
           e.returnValue = '';
         };
         window.addEventListener('beforeunload', this.beforeUnloadHandler);
       }
-    } else if (this.beforeUnloadHandler) {
-      window.removeEventListener('beforeunload', this.beforeUnloadHandler);
-      this.beforeUnloadHandler = null;
+      if (!this.pageHideHandler) {
+        this.pageHideHandler = () => {
+          if (
+            this._serialConnected &&
+            this.port?.writable &&
+            !this.rawModeActive &&
+            (this._status.bleState === 'CONNECTED' ||
+              this._status.bleState === 'CONNECTING' ||
+              this._status.autoConnectStatus === 'connecting')
+          ) {
+            try {
+              const writer = this.port.writable.getWriter();
+              void writer.write(this.textEncoder.encode('DISCONNECT\n')).finally(() => {
+                try {
+                  writer.releaseLock();
+                } catch {
+                  // ignore
+                }
+              });
+            } catch {
+              // ignore on page unload
+            }
+          }
+        };
+        window.addEventListener('pagehide', this.pageHideHandler);
+      }
+    } else {
+      if (this.beforeUnloadHandler) {
+        window.removeEventListener('beforeunload', this.beforeUnloadHandler);
+        this.beforeUnloadHandler = null;
+      }
+      if (this.pageHideHandler) {
+        window.removeEventListener('pagehide', this.pageHideHandler);
+        this.pageHideHandler = null;
+      }
     }
   }
 
@@ -617,6 +659,13 @@ export class Esp32BleBridge {
   }
 
   async connectSerial(selectedBaud?: number): Promise<boolean> {
+    if (this.disconnectPromise) {
+      await this.disconnectPromise;
+    }
+    if (this._isConnectingSerial || this._serialConnected) {
+      return this._serialConnected;
+    }
+
     const api = getWebSerialApi();
     if (!api) {
       this._serialError = '当前浏览器不支持 Web Serial API，请使用桌面版 Chrome 或 Edge（89+）。';
@@ -655,6 +704,7 @@ export class Esp32BleBridge {
       this._status = createInitialStatus();
       this._serialConnected = true;
       this._isConnectingSerial = false;
+      this.hasCheckedInitialSerialStatus = false;
       this.pendingSerialAutoConnect = true;
       this.clearSerialAutoConnectFallback();
       this.updateReloadGuard(true);
@@ -702,85 +752,210 @@ export class Esp32BleBridge {
     }
   }
 
+  private waitForBleDisconnectDuringSerialTeardown(timeoutMs: number): {
+    promise: Promise<boolean>;
+    cancel: () => void;
+  } {
+    let settled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let unsubDisc: (() => void) | null = null;
+    let unsubState: (() => void) | null = null;
+    let unsubRaw: (() => void) | null = null;
+    let resolveFn: (confirmed: boolean) => void = () => {};
+
+    const cleanup = () => {
+      if (timer !== null) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      unsubDisc?.();
+      unsubState?.();
+      unsubRaw?.();
+      unsubDisc = null;
+      unsubState = null;
+      unsubRaw = null;
+    };
+
+    const finish = (confirmed: boolean) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolveFn(confirmed);
+    };
+
+    const promise = new Promise<boolean>((resolve) => {
+      resolveFn = resolve;
+      unsubDisc = this.on('disconnected', () => {
+        finish(true);
+      });
+      unsubState = this.on('state', (s) => {
+        if (s.bleState === 'IDLE') {
+          finish(false);
+        }
+      });
+      unsubRaw = this.on('rawEvent', (obj) => {
+        if (
+          obj?.evt === 'error' &&
+          (this._status.bleState === 'CONNECTING' || this._status.autoConnectStatus === 'connecting')
+        ) {
+          finish(false);
+        }
+      });
+      timer = setTimeout(() => {
+        finish(false);
+      }, timeoutMs);
+    });
+
+    return {
+      promise,
+      cancel: () => finish(false),
+    };
+  }
+
   async disconnectSerial(reason = '已主动关闭串口连接'): Promise<void> {
-    if (
-      this._serialConnected &&
-      this.port?.writable &&
-      this._status.bleState === 'SCANNING' &&
-      reason !== 'USB 串口设备已拔出或断开'
-    ) {
+    if (this.disconnectPromise) {
+      return this.disconnectPromise;
+    }
+
+    const run = async () => {
+      const wasBleActive =
+        this._status.bleState === 'CONNECTED' ||
+        this._status.bleState === 'CONNECTING' ||
+        this._status.autoConnectStatus === 'connecting';
+      let bleDisconnectedDuringTeardown = false;
+
+      if (this._serialConnected) {
+        this._isDisconnectingSerial = true;
+        this.emitSerialState();
+      }
+
+      this._acceptScanResults = false;
+      this.pendingSerialAutoConnect = false;
+      this.clearSerialAutoConnectFallback();
+      if (this.serialStatusTimer !== null) {
+        clearTimeout(this.serialStatusTimer);
+        this.serialStatusTimer = null;
+      }
+
       try {
-        await this.writeRawBytesInternal(this.textEncoder.encode('SCAN_STOP\n'));
-      } catch {
-        // ignore write error on disconnect
+        // 主动断开串口前，先立即终止扫描并向固件发送 DISCONNECT，等待蓝牙断开确认，
+        // 避免固件 2.5 秒串口断开防抖期间重连串口导致旧蓝牙连接残留
+        if (
+          this._serialConnected &&
+          this.port?.writable &&
+          reason !== 'USB 串口设备已拔出或断开'
+        ) {
+          if (this._status.bleState === 'SCANNING') {
+            try {
+              await this.writeRawBytesInternal(this.textEncoder.encode('SCAN_STOP\n'));
+            } catch {
+              // ignore write error on disconnect
+            }
+          }
+
+          if (wasBleActive) {
+            if (this.rawModeActive) {
+              try {
+                await new Promise((r) => setTimeout(r, 250));
+                await this.writeRawBytesInternal(this.textEncoder.encode('+++'));
+                await new Promise<void>((resolve) => {
+                  const t = setTimeout(resolve, 300);
+                  const unsub = this.on('state', (s) => {
+                    if (!s.rawMode) {
+                      clearTimeout(t);
+                      unsub();
+                      resolve();
+                    }
+                  });
+                });
+              } catch {
+                // ignore raw mode exit failure on disconnect
+              }
+            }
+
+            const waiter = this.waitForBleDisconnectDuringSerialTeardown(500);
+            try {
+              await this.writeRawBytesInternal(this.textEncoder.encode('DISCONNECT\n'));
+              bleDisconnectedDuringTeardown = await waiter.promise;
+            } catch {
+              waiter.cancel();
+            }
+          }
+        }
+
+        this.readingActive = false;
+        this.rawModeActive = false;
+        this.updateReloadGuard(false);
+
+        if (this.flushTimer !== null) {
+          clearTimeout(this.flushTimer);
+          this.flushTimer = null;
+        }
+        this.pendingLogs = [];
+        this.pendingRxBytes = 0;
+        this.pendingTxBytes = 0;
+
+        if (this.reader) {
+          try {
+            await this.reader.cancel();
+          } catch {
+            // ignore cancel error
+          }
+          try {
+            this.reader.releaseLock();
+          } catch {
+            // ignore
+          }
+          this.reader = null;
+        }
+
+        if (this.port) {
+          if (this.portDisconnectHandler) {
+            this.port.removeEventListener?.('disconnect', this.portDisconnectHandler);
+            this.portDisconnectHandler = null;
+          }
+          try {
+            await this.port.setSignals?.({ dataTerminalReady: false, requestToSend: false });
+          } catch {
+            // ignore signal error
+          }
+          try {
+            await this.port.close();
+          } catch {
+            // ignore close error
+          }
+          this.port = null;
+        }
+      } finally {
+        this.lineBuffer = '';
+        this._serialConnected = false;
+        this._isConnectingSerial = false;
+        this._isDisconnectingSerial = false;
+        this.hasCheckedInitialSerialStatus = false;
+        this._status = createInitialStatus();
+        this._scanDevices = [];
+        this._gattServices = [];
+
+        this.emit('state', this._status);
+        this.emit('gatt', this._gattServices);
+        if (wasBleActive && !bleDisconnectedDuringTeardown) {
+          this.emit('disconnected', { reason: undefined, reconnecting: false });
+        }
+        this.emitSerialState();
+
+        if (reason) {
+          this.appendLog('SYS', reason);
+        }
       }
-    }
+    };
 
-    this._acceptScanResults = false;
-    this.pendingSerialAutoConnect = false;
-    this.clearSerialAutoConnectFallback();
-    if (this.serialStatusTimer !== null) {
-      clearTimeout(this.serialStatusTimer);
-      this.serialStatusTimer = null;
-    }
-    this.readingActive = false;
-    this.rawModeActive = false;
-    this.updateReloadGuard(false);
-
-    if (this.flushTimer !== null) {
-      clearTimeout(this.flushTimer);
-      this.flushTimer = null;
-    }
-    this.pendingLogs = [];
-    this.pendingRxBytes = 0;
-    this.pendingTxBytes = 0;
-
-    if (this.reader) {
-      try {
-        await this.reader.cancel();
-      } catch {
-        // ignore cancel error
+    const p = run().finally(() => {
+      if (this.disconnectPromise === p) {
+        this.disconnectPromise = null;
       }
-      try {
-        this.reader.releaseLock();
-      } catch {
-        // ignore
-      }
-      this.reader = null;
-    }
-
-    if (this.port) {
-      if (this.portDisconnectHandler) {
-        this.port.removeEventListener?.('disconnect', this.portDisconnectHandler);
-        this.portDisconnectHandler = null;
-      }
-      try {
-        await this.port.setSignals?.({ dataTerminalReady: false, requestToSend: false });
-      } catch {
-        // ignore signal error
-      }
-      try {
-        await this.port.close();
-      } catch {
-        // ignore close error
-      }
-      this.port = null;
-    }
-
-    this.lineBuffer = '';
-    this._serialConnected = false;
-    this._isConnectingSerial = false;
-    this._status = createInitialStatus();
-    this._scanDevices = [];
-    this._gattServices = [];
-
-    this.emit('state', this._status);
-    this.emit('gatt', this._gattServices);
-    this.emitSerialState();
-
-    if (reason) {
-      this.appendLog('SYS', reason);
-    }
+    });
+    this.disconnectPromise = p;
+    return p;
   }
 
   async destroy(): Promise<void> {
@@ -897,6 +1072,7 @@ export class Esp32BleBridge {
     const evt = String(obj.evt ?? '');
     switch (evt) {
       case 'boot': {
+        this.hasCheckedInitialSerialStatus = true;
         const fw = String(obj.fw ?? '1.0.0');
         const savedMac = String(obj.saved_mac ?? '').toLowerCase();
         const savedAddrType = Number(obj.saved_addr_type ?? 0);
@@ -931,6 +1107,8 @@ export class Esp32BleBridge {
         break;
       }
       case 'status': {
+        const isInitialStatus = !this.hasCheckedInitialSerialStatus;
+        this.hasCheckedInitialSerialStatus = true;
         const rawMode = Boolean(obj.raw_mode);
         const savedMac = String(obj.saved_mac ?? '').toLowerCase();
         const savedAddrType = Number(obj.saved_addr_type ?? 0);
@@ -939,6 +1117,7 @@ export class Esp32BleBridge {
         const autoConnectError = String(obj.auto_connect_error ?? '');
         const firmwareAutoReconn = obj.auto_reconn !== undefined ? Boolean(obj.auto_reconn) : false;
         const nextBleState = String(obj.ble_state ?? 'IDLE') as BleState;
+        const connectedAddr = String(obj.addr ?? '');
         this.rawModeActive = rawMode;
         if (firmwareAutoReconn) {
           void this.sendCommand('AUTO_RECONN 0', true);
@@ -953,7 +1132,7 @@ export class Esp32BleBridge {
           fwVersion: String(obj.fw ?? ''),
           bleState: nextBleState,
           connectingAddr: nextBleState === 'CONNECTING' ? prev.connectingAddr : '',
-          connectedAddr: String(obj.addr ?? ''),
+          connectedAddr,
           connectedName: String(obj.name ?? ''),
           connectedAddrType: 0,
           mtu: Number(obj.mtu ?? 23),
@@ -982,7 +1161,19 @@ export class Esp32BleBridge {
           });
         }
         this.appendLog('EVT', `同步状态: BLE=${String(obj.ble_state)} · MTU=${String(obj.mtu)}`);
-        this.scheduleSerialAutoConnectFallback(savedMac, nextBleState, autoConnectStatus);
+
+        // 若刚重连串口且固件因 2.5s 防抖仍保留着未记住设备的残留连接，立即主动断开清理
+        if (
+          isInitialStatus &&
+          !savedMac &&
+          (nextBleState === 'CONNECTED' || nextBleState === 'CONNECTING')
+        ) {
+          this.pendingSerialAutoConnect = false;
+          this.clearSerialAutoConnectFallback();
+          void this.disconnectBle();
+        } else {
+          this.scheduleSerialAutoConnectFallback(savedMac, nextBleState, autoConnectStatus);
+        }
         break;
       }
       case 'auto_connect': {
@@ -1299,7 +1490,9 @@ export class Esp32BleBridge {
             connectedName: '',
           }));
         }
-        this.emit('error', { code, message });
+        if (!this._isDisconnectingSerial) {
+          this.emit('error', { code, message });
+        }
         this.appendLog('ERR', `[${code}] ${message}`);
         break;
       }
@@ -1329,7 +1522,9 @@ export class Esp32BleBridge {
         }));
       }
       this.appendLog('ERR', `串口发送失败: ${msg}`);
-      this.emit('error', { code: 'SERIAL_WRITE_ERR', message: msg });
+      if (!this._isDisconnectingSerial) {
+        this.emit('error', { code: 'SERIAL_WRITE_ERR', message: msg });
+      }
     }
   }
 

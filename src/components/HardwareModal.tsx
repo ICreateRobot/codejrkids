@@ -518,11 +518,11 @@ export function HardwareModal({ isOpen, onClose }: HardwareModalProps) {
               <button
                 type="button"
                 onClick={handleConnectSerial}
-                disabled={!serialState.supported || serialState.connecting}
+                disabled={!serialState.supported || serialState.connecting || Boolean(serialState.disconnecting)}
                 aria-label="Connect USB"
                 className="min-w-[116px] h-14 px-5 rounded-2xl bg-sky-500 hover:bg-sky-400 border-b-4 border-sky-700 active:border-b-0 active:translate-y-[3px] disabled:opacity-45 disabled:active:translate-y-0 text-white flex items-center justify-center shadow-sm cursor-pointer transition-all"
               >
-                {serialState.connecting ? (
+                {serialState.connecting || serialState.disconnecting ? (
                   <Loader2 className="w-6 h-6 animate-spin" />
                 ) : (
                   <UsbPlugActionIcon className="w-10 h-8" />
@@ -532,13 +532,19 @@ export function HardwareModal({ isOpen, onClose }: HardwareModalProps) {
               <button
                 type="button"
                 onClick={() => {
+                  clearConnectionError();
                   setHideStaleScanDevices(true);
-                  bridge.disconnectSerial('用户断开串口');
+                  void bridge.disconnectSerial('用户断开串口');
                 }}
+                disabled={Boolean(serialState.disconnecting)}
                 aria-label="Disconnect USB"
-                className="min-w-[88px] h-12 px-4 rounded-2xl bg-white hover:bg-rose-50 border-2 border-rose-200 active:scale-95 text-rose-500 flex items-center justify-center cursor-pointer transition-all"
+                className="min-w-[88px] h-12 px-4 rounded-2xl bg-white hover:bg-rose-50 border-2 border-rose-200 active:scale-95 disabled:opacity-55 disabled:active:scale-100 text-rose-500 flex items-center justify-center cursor-pointer transition-all"
               >
-                <UnplugActionIcon className="w-8 h-6" />
+                {serialState.disconnecting ? (
+                  <Loader2 className="w-5 h-5 animate-spin" />
+                ) : (
+                  <UnplugActionIcon className="w-8 h-6" />
+                )}
               </button>
             )}
           </div>
