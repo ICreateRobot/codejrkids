@@ -42,6 +42,7 @@ import {
   mapMotorSpeedLevel,
   matchesHardwareSensorTrigger,
 } from './lib/icqbotProtocol';
+import { version as appVersion } from '../package.json';
 
 const INITIAL_SPRITE_STATE = {
   x: 11,
@@ -1996,11 +1997,25 @@ export default function App() {
       <header className="bg-white h-16 flex items-center justify-between z-20 relative px-6 shadow-sm border-b border-[#e5dfd3]">
         {/* Left section: Logo & ICQbot Hardware Connection */}
         <div className="flex items-center gap-3 shrink-0">
-          <div className="flex items-center gap-2.5 cursor-pointer">
+          <div className="relative group flex items-center gap-2.5 cursor-pointer">
             <div className="w-12 h-12 rounded-xl flex items-center justify-center overflow-hidden">
               <img src={getAssetUrl("/UI/codejr_icon_1.png")} alt="CodeJR Logo" className="w-full h-full object-cover" />
             </div>
             <h1 className="text-xl font-black text-gray-800 tracking-tight">CODEJR</h1>
+
+            {/* Version Speech-Bubble Tooltip */}
+            <div
+              role="tooltip"
+              className="pointer-events-none absolute left-0 top-full mt-2 z-50 opacity-0 -translate-y-1 scale-95 group-hover:opacity-100 group-hover:translate-y-0 group-hover:scale-100 transition-[opacity,transform] duration-150 ease-out"
+            >
+              <div className="relative px-3 py-1.5 rounded-xl bg-slate-800 text-white text-xs font-extrabold tracking-wide shadow-lg whitespace-nowrap">
+                <span
+                  aria-hidden="true"
+                  className="absolute -top-1 left-5 w-2.5 h-2.5 bg-slate-800 rotate-45 rounded-[2px]"
+                />
+                <span className="relative z-10 tabular-nums">v{appVersion}</span>
+              </div>
+            </div>
           </div>
 
           <button
